@@ -12,13 +12,32 @@
 
 #endif /* SCANNING_H_ */
 
+typedef struct {
+    float xPos;
+    float yPos;
+    float angle;
+} Robot_State;
+
+typedef enum {
+    EMPTY,
+    HALF,
+    FULL
+} FullState;
+
+typedef enum object_type {
+    EDGE,
+    BOX,
+    OTHER
+} ObjectType;
 
 typedef struct {
     float xPos;
     float yPos;
     float linear_width;
+    ObjectType type;
 } Object;
 
+void scanning_init(Robot_State* state);
 void guidance_print(int moved_dist, int moved_angle);
 void do_scan(void);
 void scanning_plot_data();

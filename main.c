@@ -5,12 +5,9 @@
 #include "servo.h"
 #include "ping.h"
 
+Robot_State robot_state = {0.0, 0.0, 0.0};
 int main() {
-    lcd_init();
-    init_uart(115200);
-    ir_init();
-    ping_init();
-    servo_init();
+    scanning_init(&robot_state);
     while(1) {
         char byte = uart_receive();
         if(byte == 'h') {
