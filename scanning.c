@@ -21,11 +21,44 @@
 #define outlier_removal 15.0
 #define gradual_threshold 30.0
 
+#define box_threshold 15.0
+#define other_threshold 30.0
+
 float scan_data_IR[91];
 Object objects[10];
-int objects_last = 0;
+int object_length;
 char str[50];
+Robot_State* robot_state;
 
+
+void scanning_init(Robot_State* state) {
+    robot_state = state;
+    object_length = 0;
+
+    lcd_init();
+    init_uart(115200);
+    ir_init();
+    ping_init();
+    servo_init();
+}
+
+void object_classify(Object* obj) {
+    if(obj->linear_width < throw_out_thresh) {
+        return;
+    }
+    if(obj->linear_width < box_threshold) {
+        obj->type = BOX;
+        objects[object_length++] = *obj;
+    } else if(obj->linear_width < other_threshold) {
+        obj->type = OTHER;
+        objects[object_length++] = *obj;
+    }
+}
+
+void posistion_adjust(float* x, float* y, Robot_State* robot_state) {
+    *x = (*x * cos(robot_state->angle) - sin(robot_state->angle) * *y) + robot_state->xPos;
+    *y = (*x * sin(robot_state->angle) + cos(robot_state->angle) * *y) + robot_state->yPos;
+}
 
 int smallest_width = 180;
 float smallest_linear_width = 1800;
@@ -73,10 +106,14 @@ int object_detected(int index) {
         return i + 1;
     }
     Object obj = {};
+    int x_pos =  distance * cos((middle_angle * M_PI) / 180.0);
+    int y_pos = distance * sin((middle_angle * M_PI) / 180.0);
+    posistion_adjust(&x_pos, &y_pos, &robot_state);
     obj.linear_width = linear_width;
-    obj.xPos = distance * cos((middle_angle * M_PI) / 180.0);
-    obj.yPos = distance * sin((middle_angle * M_PI) / 180.0);
-    objects[objects_last++] = obj;
+    obj.xPos = x_pos;
+    obj.yPos = y_pos;
+
+    object_classify(&obj);
 
     sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.xPos, obj.yPos, angular_width, middle_angle, distance);
     uart_send_str(str);
@@ -190,4 +227,11 @@ void scanning_parse_objects() {
            i++;
        }
    }
+}
+
+FullState scanning_height_scan(int angle) {
+    servo_move(angle);
+    timer_waitMillis(250);
+    float ping_distance = ping_send();
+    float ir_distance = ir_read();
 }
