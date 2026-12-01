@@ -75,9 +75,9 @@ def begin_auto_mode():
             cybot_socket.sendall(b"START_AUTONOMOUS_MODE\n")
             txt_out.insert(tk.END, "Autonomous mode started\n\n")
         except Exception as e:
-            txt_out.insert(tk.END, f"Error sending command: {e}\n\n)
+            txt_out.insert(tk.END, f"Error sending command: {e}\n\n")
         else:
-            txt_out.insert(tk.END, "Not connected by CyBot
+            txt_out.insert(tk.END, "Not connected by CyBot\n\n")
 
 
 
