@@ -165,3 +165,6 @@ void uart_end() {
     uart_send_str("END");
 }
 
+void uart_scan_start() {
+    uart_send_str("STARTSCAN");
+}

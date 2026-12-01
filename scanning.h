@@ -46,7 +46,6 @@ void scanning_init(State* state);
 void guidance_print(int moved_dist, int moved_angle);
 void do_scan(void);
 void scanning_plot_data();
-void compare_size(ActionStack* stack, float* target_dist, int* target_angle);
 void clean_data(int size);
 void do_ir_dist(void);
 

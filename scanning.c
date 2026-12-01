@@ -48,6 +48,12 @@ void scanning_init(State* state_pointer) {
     servo_init();
 }
 
+// send to gui
+void send_object(Object* obj) {
+    sprintf(str, "%.1f,%.1f,%.1f", obj->pos.x, obj->pos.y, obj->linear_width);
+    uart_send_str(str);
+}
+
 void object_classify_edges(Object* obj) {
     if(obj->linear_width < throw_out_thresh) {
         return;
@@ -115,8 +121,7 @@ int object_detected(int index) {
 
     object_classify_edges(&obj);
 
-    sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.pos.x, obj.pos.y, angular_width, middle_angle, distance);
-    uart_send_str(str);
+    send_object(&obj);
     return i + 1;
 }
 //void clean_data(int size) {
@@ -216,6 +221,7 @@ void scanning_clean_scan() {
 
 
 void scanning_parse_objects() {
+    uart_scan_start();
     int i = 0;
    while(i < 90) {
        // detect edge
@@ -227,6 +233,7 @@ void scanning_parse_objects() {
            i++;
        }
    }
+   uart_end();
 }
 
 FullState scanning_height_scan(int angle) {
@@ -242,34 +249,4 @@ FullState scanning_height_scan(int angle) {
     } else {
         return HALF;
     }
-}
-
-Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
-    Shelf shelf = {};
-    Object poles[10];
-    int pole_count = 0;
-    int i;
-    for (i = 0; i < num_objs; i++) {
-        Object obj = objs[i];
-        if(obj.type == EDGE) {
-            poles[pole_count] = obj;
-            pole_count++;
-        }
-    }
-    int j;
-    for (j = 0; j < pole_count; j++) {
-        int k;
-        for(k = 0; k < pole_count; k++) {
-            if(k == j) continue;
-            Line line = line_from_points(poles[j].pos, poles[k].pos);
-            if(line.distance < SHELF_WIDTH_THRESHOLD) {
-                Line bisector = perpendicular_bisector(&line, line.distance / 2.0);
-                shelf.pos = bisector.point1;
-                shelf.robot_target_pos = bisector.point2;
-                shelf.state = UNKNOWN_TYPE;
-                return shelf;
-            }
-        }
-    }
-
 }
