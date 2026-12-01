@@ -1,4 +1,3 @@
-
 import tkinter as tk
 import matplotlib.pyplot as plt
 import numpy as np
@@ -60,7 +59,7 @@ right_frame.rowconfigure(1, weight=1)
 
 # New scan data plotting function for polar coordinates. 
 # New will be able to seperate the scan data and position/orientation data
-'''
+
 def connect_to_cybot():
     global cybot_socket
 
@@ -68,10 +67,17 @@ def connect_to_cybot():
     cybot_socket.setblocking(False)
 
     txt_out.insert(tk.END, "Connected to CyBot\n\n")
-'''
 
-#def begin_auto_mode():
 
+def begin_auto_mode():
+    if cybot_socket:
+        try:
+            cybot_socket.sendall(b"START_AUTONOMOUS_MODE\n")
+            txt_out.insert(tk.END, "Autonomous mode started\n\n")
+        except Exception as e:
+            txt_out.insert(tk.END, f"Error sending command: {e}\n\n)
+        else:
+            txt_out.insert(tk.END, "Not connected by CyBot
 
 
 
