@@ -8,36 +8,41 @@
 #ifndef SCANNING_H_
 #define SCANNING_H_
 #include "movement.h"
+#include "geometry.h"
 
 
 #endif /* SCANNING_H_ */
 
-typedef struct {
-    float xPos;
-    float yPos;
-    float angle;
-} Robot_State;
+
+
 
 typedef enum {
     EMPTY,
     HALF,
-    FULL
+    FULL,
+    UNKNOWN
 } FullState;
 
 typedef enum object_type {
     EDGE,
     BOX,
-    OTHER
+    OTHER,
+    UNKNOWN
 } ObjectType;
 
 typedef struct {
-    float xPos;
-    float yPos;
+    Point pos;
     float linear_width;
     ObjectType type;
 } Object;
 
-void scanning_init(Robot_State* state);
+typedef struct {
+    Point pos;
+    Point robot_target_pos;
+    FullState state;
+} Shelf;
+
+void scanning_init(State* state);
 void guidance_print(int moved_dist, int moved_angle);
 void do_scan(void);
 void scanning_plot_data();

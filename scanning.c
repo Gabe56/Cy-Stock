@@ -9,6 +9,7 @@
 #include "servo.h"
 #include "ping.h"
 #include "movement.h"
+#include "geometry.h"
 #include "lcd.h"
 #include "scanning.h"
 #include <stdint.h>
@@ -23,15 +24,18 @@
 
 #define box_threshold 15.0
 #define other_threshold 30.0
+#define PING_RANGE 300.0
+#define IR_RANGE 200.0
+
 
 float scan_data_IR[91];
 Object objects[10];
 int object_length;
 char str[50];
-Robot_State* robot_state;
+State* robot_state;
 
 
-void scanning_init(Robot_State* state) {
+void scanning_init(State* state) {
     robot_state = state;
     object_length = 0;
 
@@ -53,11 +57,6 @@ void object_classify(Object* obj) {
         obj->type = OTHER;
         objects[object_length++] = *obj;
     }
-}
-
-void posistion_adjust(float* x, float* y, Robot_State* robot_state) {
-    *x = (*x * cos(robot_state->angle) - sin(robot_state->angle) * *y) + robot_state->xPos;
-    *y = (*x * sin(robot_state->angle) + cos(robot_state->angle) * *y) + robot_state->yPos;
 }
 
 int smallest_width = 180;
@@ -105,17 +104,17 @@ int object_detected(int index) {
 //         uart_send_str(str);
         return i + 1;
     }
+    float radial_middle = middle_angle * (M_PI / 180.0);
     Object obj = {};
-    int x_pos =  distance * cos((middle_angle * M_PI) / 180.0);
-    int y_pos = distance * sin((middle_angle * M_PI) / 180.0);
-    posistion_adjust(&x_pos, &y_pos, &robot_state);
+    Point pos = point_from_distance_angle(distance, radial_middle);
+    pos_transform(&pos, robot_state);
     obj.linear_width = linear_width;
-    obj.xPos = x_pos;
-    obj.yPos = y_pos;
+    obj.pos = pos;
+    obj.type = UNKNOWN;
 
     object_classify(&obj);
 
-    sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.xPos, obj.yPos, angular_width, middle_angle, distance);
+    sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.pos.x, obj.pos.y, angular_width, middle_angle, distance);
     uart_send_str(str);
     return i + 1;
 }
@@ -234,4 +233,42 @@ FullState scanning_height_scan(int angle) {
     timer_waitMillis(250);
     float ping_distance = ping_send();
     float ir_distance = ir_read();
+
+    if(ping_distance > PING_RANGE || ir_distance > IR_RANGE) {
+        return EMPTY;
+    } else if(fabs(ping_distance - ir_distance) < FULL_THRESHOLD) {
+        return FULL;
+    } else {
+        return HALF;
+    }
+}
+
+Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
+    Shelf shelf = {};
+    Object poles[10];
+    int pole_count = 0;
+    int i;
+    for (i = 0; i < num_objs; i++) {
+        Object obj = objs[i];
+        if(obj.type == EDGE) {
+            poles[pole_count] = obj;
+            pole_count++;
+        }
+    }
+    int j;
+    for (j = 0; j < pole_count; j++) {
+        int k;
+        for(k = 0; k < pole_count; k++) {
+            if(k == j) continue;
+            Line line = line_from_points(poles[j].pos, poles[k].pos);
+            if(line.distance < SHELF_WIDTH_THRESHOLD) {
+                Line bisector = perpendicular_bisector(&line, line.distance / 2.0);
+                shelf.pos = bisector.point1;
+                shelf.robot_target_pos = bisector.point2;
+                shelf.state = UNKNOWN;
+                return shelf;
+            }
+        }
+    }
+
 }
