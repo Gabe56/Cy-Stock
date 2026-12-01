@@ -22,21 +22,23 @@
 #define outlier_removal 15.0
 #define gradual_threshold 30.0
 
-#define box_threshold 15.0
+#define EDGE_THRESHOLD 7.5
 #define other_threshold 30.0
 #define PING_RANGE 300.0
 #define IR_RANGE 200.0
+#define FULL_THRESHOLD 10.0
+#define SHELF_WIDTH_THRESHOLD 20.0
 
 
 float scan_data_IR[91];
 Object objects[10];
 int object_length;
 char str[50];
-State* robot_state;
+State* state;
 
 
-void scanning_init(State* state) {
-    robot_state = state;
+void scanning_init(State* state_pointer) {
+    state = state_pointer;
     object_length = 0;
 
     lcd_init();
@@ -46,17 +48,16 @@ void scanning_init(State* state) {
     servo_init();
 }
 
-void object_classify(Object* obj) {
+void object_classify_edges(Object* obj) {
     if(obj->linear_width < throw_out_thresh) {
         return;
     }
-    if(obj->linear_width < box_threshold) {
-        obj->type = BOX;
-        objects[object_length++] = *obj;
-    } else if(obj->linear_width < other_threshold) {
-        obj->type = OTHER;
-        objects[object_length++] = *obj;
+    if(obj->linear_width < EDGE_THRESHOLD) {
+        obj->type = EDGE;
+    } else {
+        obj->type = UNKNOWN_TYPE;
     }
+    objects[object_length++] = *obj;
 }
 
 int smallest_width = 180;
@@ -106,13 +107,13 @@ int object_detected(int index) {
     }
     float radial_middle = middle_angle * (M_PI / 180.0);
     Object obj = {};
-    Point pos = point_from_distance_angle(distance, radial_middle);
-    pos_transform(&pos, robot_state);
+    Point pos = point_from_polar(distance, radial_middle);
+    pos_transform(&pos, state);
     obj.linear_width = linear_width;
     obj.pos = pos;
-    obj.type = UNKNOWN;
+    obj.type = UNKNOWN_TYPE;
 
-    object_classify(&obj);
+    object_classify_edges(&obj);
 
     sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.pos.x, obj.pos.y, angular_width, middle_angle, distance);
     uart_send_str(str);
@@ -265,7 +266,7 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
                 Line bisector = perpendicular_bisector(&line, line.distance / 2.0);
                 shelf.pos = bisector.point1;
                 shelf.robot_target_pos = bisector.point2;
-                shelf.state = UNKNOWN;
+                shelf.state = UNKNOWN_TYPE;
                 return shelf;
             }
         }

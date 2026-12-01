@@ -27,7 +27,7 @@ typedef enum object_type {
     EDGE,
     BOX,
     OTHER,
-    UNKNOWN
+    UNKNOWN_TYPE
 } ObjectType;
 
 typedef struct {

@@ -1,11 +1,12 @@
 #include "scanning.h"
+#include "geometry.h"
 #include "lcd.h"
 #include "uart.h"
 #include "ir.h"
 #include "servo.h"
 #include "ping.h"
 
-Robot_State robot_state = {0.0, 0.0, 0.0};
+State robot_state = {{0, 0}, 0.0};
 int main() {
     scanning_init(&robot_state);
     while(1) {

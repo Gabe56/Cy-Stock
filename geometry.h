@@ -1,3 +1,8 @@
+#ifndef GEOMETRY_H_
+#define GEOMETRY_H_
+#endif /* GEOMETRY_H_ */
+#pragma once
+
 typedef struct {
     float x;
     float y;
