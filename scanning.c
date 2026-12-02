@@ -57,7 +57,7 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
     } else {
         obj->type = UNKNOWN_TYPE;
     }
-    objs[*len++] = *obj;
+    objs[(*len)++] = *obj;
 }
 
 int smallest_width = 180;
