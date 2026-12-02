@@ -173,8 +173,6 @@ void scanning_clean_scan() {
     scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
 }
 
-
-=======
 void scanning_parse_objects(Object objs[], int* len) {
     uart_scan_start();
     int i = 0;
