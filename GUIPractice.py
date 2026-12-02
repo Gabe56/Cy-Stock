@@ -13,7 +13,7 @@ cybot_socket = None  # Global variable to hold the socket connection
 receive_buffer = "" # Global variable to hold the received data
 
 # are we using single character reception? if so i need to remove the \n
-Auto_Command = "a\n" # Change the command to match the CyBot's expected command
+Toggle_Command = "t" # Change the command to match the CyBot's expected command
 
 # current cybot position and orientation, initialized to zero
 cybot_x = 0.0
@@ -153,7 +153,7 @@ def begin_auto_mode():
         txt_out.insert(tk.END, "Not connected to CyBot\n\n")
         return
 
-    if not send_command(Auto_Command):
+    if not send_command(Toggle_Command):
         return
 
     receiving_scan = True
