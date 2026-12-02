@@ -32,7 +32,7 @@
 //int servo_0 = 35000;
 
 // bot 3
-#define servo_starting_pos 21016 // 90 degrees
+#define servo_starting_pos 7400 // 0 degrees
 //#define servo_calibration 152.97222222 // 35000 - 7465 / 180
 #define servo_calibration 152.127777778 // 34848 - 7465 / 180
 
@@ -72,7 +72,6 @@ int servo_0 = 7400;
 void servo_init() {
     SYSCTL_RCGCGPIO_R |= 0x2; //portb clock
     SYSCTL_RCGCTIMER_R |= 0x2; // timer 1 clock enable
-    timer_waitMillis(1);
 
     GPIO_PORTB_DEN_R |= 0x20; //enable pin5
     GPIO_PORTB_DIR_R |= 0x20; //out dir

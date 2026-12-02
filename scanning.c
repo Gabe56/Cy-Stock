@@ -48,6 +48,7 @@ void scanning_init(State* state_pointer) {
     servo_init();
 }
 
+<<<<<<< HEAD
 // send to gui
 void send_object(Object* obj) {
     sprintf(str, "%.1f,%.1f,%.1f", obj->pos.x, obj->pos.y, obj->linear_width);
@@ -55,6 +56,9 @@ void send_object(Object* obj) {
 }
 
 void object_classify_edges(Object* obj) {
+=======
+void object_classify_edges(Object* obj, Object objs[], int* len) {
+>>>>>>> improve-scanning
     if(obj->linear_width < throw_out_thresh) {
         return;
     }
@@ -63,7 +67,7 @@ void object_classify_edges(Object* obj) {
     } else {
         obj->type = UNKNOWN_TYPE;
     }
-    objects[object_length++] = *obj;
+    objs[*len++] = *obj;
 }
 
 int smallest_width = 180;
@@ -72,7 +76,7 @@ int target_angle = 90;
 int obj_number = 0;
 float target_distance = 0;
 // Got rid of software distance averaging
-int object_detected(int index) {
+int object_detected(int index, Object objs[], int* len) {
     int angular_width = 0;
     int angle = index * 2; // starting point
    // float distance = scan_data[index + 1];
@@ -101,8 +105,9 @@ int object_detected(int index) {
 //        return i + 1;
 //    }
     servo_move(middle_angle);
-    timer_waitMillis(250);
+    timer_waitMillis(1000);
     float distance = ping_send();
+//    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
@@ -119,7 +124,7 @@ int object_detected(int index) {
     obj.pos = pos;
     obj.type = UNKNOWN_TYPE;
 
-    object_classify_edges(&obj);
+    object_classify_edges(&obj, objs, len);
 
     send_object(&obj);
     return i + 1;
@@ -185,6 +190,7 @@ void scanning_arrcopy(float src[], float dest[], float start, float end) {
         dest[i] = src[i];
     }
 }
+
 void scanning_median_filter(float data[], int length, int window_length) {
     float return_data[length];
     scanning_arrcopy(data, return_data, 0, length);
@@ -201,6 +207,7 @@ void scanning_median_filter(float data[], int length, int window_length) {
     }
     scanning_arrcopy(return_data, data, 0, length);
 }
+
 void scanning_raw_scan() {
     timer_waitMillis(1000);
     lcd_printf("scanning...");
@@ -233,7 +240,11 @@ void scanning_parse_objects() {
            i++;
        }
    }
+<<<<<<< HEAD
    uart_end();
+=======
+   servo_move(0);
+>>>>>>> improve-scanning
 }
 
 FullState scanning_height_scan(int angle) {
@@ -250,3 +261,46 @@ FullState scanning_height_scan(int angle) {
         return HALF;
     }
 }
+<<<<<<< HEAD
+=======
+
+Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
+    Shelf shelf = {};
+    Object poles[10]; // for valid edges only
+    int pole_count = 0;
+    int i;
+    for (i = 0; i < num_objs; i++) {
+        Object obj = objs[i];
+        if(obj.type == EDGE) {
+            poles[pole_count] = obj;
+            pole_count++;
+        }
+    }
+    int j;
+    for (j = 0; j < pole_count; j++) {
+        int k;
+        for(k = 0; k < pole_count; k++) {
+            if(k == j) continue;
+            Line line = line_from_points(poles[j].pos, poles[k].pos); // create line to calculate distance and bisector
+            if(line.distance < SHELF_WIDTH_THRESHOLD) {
+                Line bisector = perpendicular_bisector(&line, line.distance / 2.0); // calc needed pos
+                Line bisector_neg = perpendicular_bisector(&line, -line.distance / 2.0); // calc needed pos
+
+                Line bis_dist = line_from_points(state->pos, bisector.point2);
+                Line bis_neg_dist = line_from_points(state->pos, bisector.point2);
+
+                Line* target_line = (bis_dist.distance < bis_neg_dist.distance) ? &bisector : &bisector_neg;
+
+                shelf.pos = target_line->point1;
+                shelf.robot_target_pos = target_line->point2;
+                shelf.state = UNKNOWN;
+                return shelf;
+            }
+        }
+    }
+    shelf.pos = (Point){0, 0};
+    shelf.robot_target_pos = (Point){0, 0};
+    shelf.state = NONE;
+    return shelf;
+}
+>>>>>>> improve-scanning
