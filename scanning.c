@@ -228,7 +228,7 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
                 Line bisector_neg = perpendicular_bisector(&line, -line.distance / 2.0); // calc needed pos
 
                 Line bis_dist = line_from_points(state->pos, bisector.point2);
-                Line bis_neg_dist = line_from_points(state->pos, bisector.point2);
+                Line bis_neg_dist = line_from_points(state->pos, bisector_neg.point2);
 
                 Line* target_line = (bis_dist.distance < bis_neg_dist.distance) ? &bisector : &bisector_neg;
 
