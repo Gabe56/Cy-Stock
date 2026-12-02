@@ -20,7 +20,8 @@ typedef enum {
     EMPTY,
     HALF,
     FULL,
-    UNKNOWN
+    UNKNOWN,
+    NONE
 } FullState;
 
 typedef enum object_type {
@@ -52,5 +53,6 @@ void do_ir_dist(void);
 
 
 void scanning_raw_scan();
-void scanning_parse_objects();
+void scanning_parse_objects(Object objs[], int* len);
+Shelf scanning_create_shelf_from_objects(Object objs[], int num_objects);
 void scanning_clean_scan();

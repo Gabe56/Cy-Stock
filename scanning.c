@@ -48,7 +48,7 @@ void scanning_init(State* state_pointer) {
     servo_init();
 }
 
-void object_classify_edges(Object* obj) {
+void object_classify_edges(Object* obj, Object objs[], int* len) {
     if(obj->linear_width < throw_out_thresh) {
         return;
     }
@@ -57,7 +57,7 @@ void object_classify_edges(Object* obj) {
     } else {
         obj->type = UNKNOWN_TYPE;
     }
-    objects[object_length++] = *obj;
+    objs[*len++] = *obj;
 }
 
 int smallest_width = 180;
@@ -66,7 +66,7 @@ int target_angle = 90;
 int obj_number = 0;
 float target_distance = 0;
 // Got rid of software distance averaging
-int object_detected(int index) {
+int object_detected(int index, Object objs[], int* len) {
     int angular_width = 0;
     int angle = index * 2; // starting point
    // float distance = scan_data[index + 1];
@@ -94,9 +94,10 @@ int object_detected(int index) {
 //    if(ping_send(&cycles, &distance) != 0) {
 //        return i + 1;
 //    }
-    servo_move(middle_angle);
-    timer_waitMillis(250);
-    float distance = ping_send();
+   servo_move(middle_angle);
+   timer_waitMillis(1000);
+   float distance = ping_send();
+//    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
@@ -113,50 +114,12 @@ int object_detected(int index) {
     obj.pos = pos;
     obj.type = UNKNOWN_TYPE;
 
-    object_classify_edges(&obj);
+    object_classify_edges(&obj, objs, len);
 
     sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.pos.x, obj.pos.y, angular_width, middle_angle, distance);
     uart_send_str(str);
     return i + 1;
 }
-//void clean_data(int size) {
-//    int i = 1;
-//
-//    //remove outliers with mean of 3 points
-//    while(i < size) {
-//        if(fabs(scan_data_IR[i] - scan_data_IR[i+1]) > outlier_removal && fabs(scan_data_IR[i - 1] - scan_data_IR[i]) > outlier_removal) {
-//            scan_data_IR[i] = (scan_data_IR[i+1] + scan_data_IR[i - 1]) / 2.0;
-//        }
-//        i++;
-//    }
-////    i = 1;
-////    while(i < size) {
-////        if(fabs(scan_data_ping[i] - scan_data_ping[i+1]) > 75 && fabs(scan_data_IR[i - 1] - scan_data_IR[i]) > 75) {
-////            scan_data_IR[i] = (scan_data_IR[i+1] + scan_data_IR[i - 1]) / 2.0;
-////        }
-////        i++;
-////    }
-//
-//    i = 0;
-//    // small variations will be flattened
-//    while(i < size) {
-//        float dist_val = scan_data_IR[i];
-//        while(!(fabs(scan_data_IR[i + 1] - scan_data_IR[i]) > clean_thresh)) {
-//            scan_data_IR[i] = dist_val;
-//            i++;
-//        }
-//        if(fabs(scan_data_IR[i + 1] - scan_data_IR[i]) > clean_thresh) {
-//            i++;
-//            float dist_val = scan_data_IR[i];
-//            while(!(fabs(scan_data_IR[i + 1] - scan_data_IR[i]) > clean_thresh)) {
-//                scan_data_IR[i] = dist_val;
-//                i++;
-//            }
-//        } else {
-//                i++;
-//        }
-//    }
-//}
 
 void scanning_plot_data() {
     int i = 0;
@@ -167,19 +130,13 @@ void scanning_plot_data() {
     }
 }
 
-void guidance_print(int moved_dist, int moved_angle) {
-    sprintf(str, "dist left = %.1f\n\r", moved_dist);
-    uart_send_str(str);
-    sprintf(str, "angle left = %d\t distance left = %.1f\n\r", target_angle - moved_angle, target_distance - moved_dist);
-    uart_send_str(str);
-}
-
 void scanning_arrcopy(float src[], float dest[], float start, float end) {
     int i;
     for (i = start; i < end; i++) {
         dest[i] = src[i];
     }
 }
+
 void scanning_median_filter(float data[], int length, int window_length) {
     float return_data[length];
     scanning_arrcopy(data, return_data, 0, length);
@@ -196,6 +153,7 @@ void scanning_median_filter(float data[], int length, int window_length) {
     }
     scanning_arrcopy(return_data, data, 0, length);
 }
+
 void scanning_raw_scan() {
     timer_waitMillis(1000);
     lcd_printf("scanning...");
@@ -209,24 +167,23 @@ void scanning_raw_scan() {
 }
 
 void scanning_clean_scan() {
-    scanning_clean_scan();
+    scanning_raw_scan();
     scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
 }
 
-
-
-void scanning_parse_objects() {
+void scanning_parse_objects(Object objs[], int* len) {
     int i = 0;
    while(i < 90) {
        // detect edge
        // find object based on large drops
        if((scan_data_IR[i + 1] - scan_data_IR[i]) < -threshold) {
-            int new_i = object_detected(i);
+            int new_i = object_detected(i, objs, len);
             i = new_i;
        } else {
            i++;
        }
    }
+   servo_move(0);
 }
 
 FullState scanning_height_scan(int angle) {
@@ -246,7 +203,7 @@ FullState scanning_height_scan(int angle) {
 
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
     Shelf shelf = {};
-    Object poles[10];
+    Object poles[10]; // for valid edges only
     int pole_count = 0;
     int i;
     for (i = 0; i < num_objs; i++) {
@@ -261,15 +218,25 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
         int k;
         for(k = 0; k < pole_count; k++) {
             if(k == j) continue;
-            Line line = line_from_points(poles[j].pos, poles[k].pos);
+            Line line = line_from_points(poles[j].pos, poles[k].pos); // create line to calculate distance and bisector
             if(line.distance < SHELF_WIDTH_THRESHOLD) {
-                Line bisector = perpendicular_bisector(&line, line.distance / 2.0);
-                shelf.pos = bisector.point1;
-                shelf.robot_target_pos = bisector.point2;
-                shelf.state = UNKNOWN_TYPE;
+                Line bisector = perpendicular_bisector(&line, line.distance / 2.0); // calc needed pos
+                Line bisector_neg = perpendicular_bisector(&line, -line.distance / 2.0); // calc needed pos
+
+                Line bis_dist = line_from_points(state->pos, bisector.point2);
+                Line bis_neg_dist = line_from_points(state->pos, bisector.point2);
+
+                Line* target_line = (bis_dist.distance < bis_neg_dist.distance) ? &bisector : &bisector_neg;
+
+                shelf.pos = target_line->point1;
+                shelf.robot_target_pos = target_line->point2;
+                shelf.state = UNKNOWN;
                 return shelf;
             }
         }
     }
-
+    shelf.pos = (Point){0, 0};
+    shelf.robot_target_pos = (Point){0, 0};
+    shelf.state = NONE;
+    return shelf;
 }
