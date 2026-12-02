@@ -27,7 +27,9 @@
 #define PING_RANGE 300.0
 #define IR_RANGE 200.0
 #define FULL_THRESHOLD 10.0
-#define SHELF_WIDTH_THRESHOLD 20.0
+#define SHELF_WIDTH_THRESHOLD 22.0
+
+#define window_length 5
 
 
 float scan_data_IR[91];
@@ -35,6 +37,9 @@ Object objects[10];
 int object_length;
 char str[50];
 State* state;
+
+float return_data[91];
+float window[window_length];
 
 
 void scanning_init(State* state_pointer) {
@@ -51,6 +56,11 @@ void scanning_init(State* state_pointer) {
 // send to gui
 void send_object(Object* obj) {
     sprintf(str, "%.1f,%.1f,%.1f", obj->pos.x, obj->pos.y, obj->linear_width);
+    uart_send_str(str);
+}
+
+void send_point(Point* point) {
+    sprintf(str, "%.1f,%.1f", point->x, point->y);
     uart_send_str(str);
 }
 void object_classify_edges(Object* obj, Object objs[], int* len) {
@@ -140,19 +150,15 @@ void scanning_arrcopy(float src[], float dest[], float start, float end) {
         dest[i] = src[i];
     }
 }
-void scanning_median_filter(float data[], int length, int window_length) {
-    float return_data[length];
+void scanning_median_filter(float data[], int length) {
     scanning_arrcopy(data, return_data, 0, length);
 
     int i;
     for(i = window_length / 2; i < length - window_length / 2; i++ ) {
         int window_front = i + window_length / 2;
         int window_back = i - window_length / 2;
-
-        float window[window_length];
         scanning_arrcopy(data, window, window_back, window_front + 1);
-        float median = window[window_length / 2];
-        return_data[i] = median;
+        return_data[i] = window[window_length / 2];
     }
     scanning_arrcopy(return_data, data, 0, length);
 }
@@ -170,7 +176,7 @@ void scanning_raw_scan() {
 
 void scanning_clean_scan() {
     scanning_raw_scan();
-    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
+    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float));
 }
 
 void scanning_parse_objects(Object objs[], int* len) {
@@ -234,7 +240,13 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
 
                 shelf.pos = target_line->point1;
                 shelf.robot_target_pos = target_line->point2;
+                sprintf(str, "shelf width: %.1f", line.distance);
+                uart_send_str(str);
+
+                send_point(&shelf.robot_target_pos);
+
                 shelf.state = UNKNOWN;
+
                 return shelf;
             }
         }
