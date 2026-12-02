@@ -9,7 +9,6 @@
 #define UART_H_
 
 
-
 #endif /* UART_H_ */
 
 void init_uart(int baud);
@@ -21,3 +20,4 @@ char uart_receive();
 void uart_send_str(char* str);
 void uart_clear_buf();
 void uart_end();
+void uart_scan_start();

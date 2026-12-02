@@ -2,7 +2,7 @@
 #include "open_interface.h"
 #include <math.h>
 #include <stdio.h>
-#include "my_uart.h"
+#include "uart.h"
 
 #define PI 3.14159265358979323846
 
@@ -53,12 +53,13 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     if (distanceCentimeters >= 0) {
         while (traveled < distanceMillimeters) {
             oi_update(sensor_data);
+            char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
 
             // Toggling driving mode while the robot is moving
-            if (flag == 1 && uart_data == 't') {
+            if (uart_data == 't') {
                 oi_setWheels(0, 0);
                 return MOVE_ABORTED_UART;
             }
@@ -120,12 +121,13 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     } else {
         while (traveled > distanceMillimeters) {
             oi_update(sensor_data);
+            char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
 
             // allow toggling driving mode while reversing
-            if (flag == 1 && uart_data == 't') {
+            if (uart_data == 't') {
                 oi_setWheels(0, 0);
                 return MOVE_ABORTED_UART;
             }
