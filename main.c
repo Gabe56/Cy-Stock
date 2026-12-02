@@ -22,7 +22,7 @@ int main() {
                 lcd_printf("No shelf");
                 continue;
             };
-            lcd_printf("target x: %.1f, target y: %.1f", shelf.pos.x, shelf.pos.y);
+            lcd_printf("target x: %.1f, target y: %.1f", shelf.robot_target_pos.x, shelf.robot_target_pos.y);
         }
     }
 }
