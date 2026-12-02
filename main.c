@@ -9,6 +9,7 @@
 State robot_state = {{0, 0}, 0.0};
 int main() {
     scanning_init(&robot_state);
+    // ping_calibrate();
     while(1) {
         char byte = uart_receive();
         if(byte == 'h') {
