@@ -6,8 +6,14 @@ from matplotlib.figure import Figure
 import socket
 
 # cybot connection variables
-cy_bot_socket = None  # Global variable to hold the socket connection
+CYBOT_IP = "192.168.1.1"
+CYBOT_PORT = 288
+
+cybot_socket = None  # Global variable to hold the socket connection
 receive_buffer = "" # Global variable to hold the received data
+
+# are we using single character reception? if so i need to remove the \n
+Auto_Command = "a\n" # Change the command to match the CyBot's expected command
 
 # current cybot position and orientation, initialized to zero
 cybot_x = 0.0
@@ -21,6 +27,8 @@ cybot_positions = []  # List to hold the positions of the CyBot during scans
 scan_angles = []
 scan_distances = []
 
+receiving_scan = False # Flag to indicate if scan data is currently being received
+receive_job = None  # Placeholder for the receive job, if needed for scheduling
 
 window = tk.Tk()
 window.title("Cy-Stock Control")
@@ -57,30 +65,106 @@ center_frame.rowconfigure(1, weight=1)
 right_frame.columnconfigure(0, weight=1)
 right_frame.rowconfigure(1, weight=1)
 
+
+
+
+
+
+
 # New scan data plotting function for polar coordinates. 
 # New will be able to seperate the scan data and position/orientation data
-
+### Connect the cybot to the GUI
 def connect_to_cybot():
-    global cybot_socket
+    global cybot_socket, receive_buffer
 
-    cybot_socket = socket.create_connection((192.168.1.1, 288), timeout=5)
-    cybot_socket.setblocking(False)
+    if cybot_socket is not None:
+        txt_out.insert(tk.END, "Already connected to CyBot\n\n")
+        return
 
-    txt_out.insert(tk.END, "Connected to CyBot\n\n")
+    try:
+        cybot_socket = socket.create_connection((CYBOT_IP, CYBOT_PORT),timeout=5)
+
+        cybot_socket.setblocking(False)
+        receive_buffer = ""
+
+        txt_out.insert(tk.END, "Connected to CyBot!\n\n")
+        txt_out.insert(tk.END, "Ready to begin autonomous mode.\n\n")
+        txt_out.see(tk.END)
+
+        btn_connect.config(state=tk.DISABLED)
+        btn_auto.config(state=tk.NORMAL)
+
+        receive_cybot_data()
+
+    except OSError as e:
+        if cybot_socket is not None:
+            cybot_socket.close()
+
+        cybot_socket = None
+
+        btn_connect.config(state=tk.NORMAL)
+        btn_auto.config(state=tk.DISABLED)
+
+        txt_out.insert(tk.END, f"Connection failed: {e}\n\n")
+        txt_out.see(tk.END)
 
 
+def receive_cybot_data():
+    global receive_buffer, cybot_socket
+
+    if cybot_socket is None:
+        return
+
+    try:
+        data = cybot_socket.recv(4096) # receive up to 4096 bytes of data from the CyBot
+
+        if not data:
+            txt_out.insert(tk.END, "CyBot Disconnected\n\n")
+            return
+
+        receive_buffer += data.decode("utf-8") # convert bytes to string and append to buffer
+
+    except BlockingIOError:
+        pass
+window.after(50, receive_cybot_data) 
+
+
+def send_command(command):
+    if cybot_socket is None:
+        txt_out.insert(tk.END, "Not connected to CyBot\n\n")
+        return False
+
+    try:
+        cybot_socket.sendall(command.encode("utf-8"))
+
+        txt_out.insert(tk.END, f"Command sent: {command}\n\n")
+        txt_out.see(tk.END)
+        return True
+
+    except OSError as e:
+        txt_out.insert(tk.END, f"Error sending command: {e}\n\n")
+        return False
+
+### this function was the suggested and may not be correct for our implementation
 def begin_auto_mode():
-    if cybot_socket:
-        try:
-            cybot_socket.sendall(b"START_AUTONOMOUS_MODE\n")
-            txt_out.insert(tk.END, "Autonomous mode started\n\n")
-        except Exception as e:
-            txt_out.insert(tk.END, f"Error sending command: {e}\n\n)
-        else:
-            txt_out.insert(tk.END, "Not connected by CyBot
+    global receiving_scan
+
+    if cybot_socket is None:
+        txt_out.insert(tk.END, "Not connected to CyBot\n\n")
+        return
+
+    if not send_command(Auto_Command):
+        return
+
+    receiving_scan = True
+    txt_out.insert(tk.END, "Autonomous mode started. Receiving scan data...\n\n")
+    txt_out.see(tk.END)
 
 
 
+
+
+###### change this to read the data sent from the cybot, not the mock files
 def read_and_plot_scan_data():
     filename = "mock_data.txt"
 
@@ -95,7 +179,7 @@ def read_and_plot_scan_data():
         CyBot_X, CyBot_Y, Orientation = map(float, next(file).strip().split(","))
         next(file)  # Skips the blank line
         next(file)  # Skip the header line for scan data
-        # this part applies specifically to the format of my mock data file
+        # this part applies specifically to the format of my mock data file, will likely change
         for line in file:
             if not line.strip():  # Skip empty lines
                 continue
@@ -121,6 +205,10 @@ def read_and_plot_scan_data():
 
     canvas.draw()
 
+
+'''
+KEEP THIS FUNCTION
+'''
 def zoom_polar_plot(event):
     if event.inaxes != ax:
         return
@@ -172,7 +260,7 @@ def plot_data():
 '''
 
 #convert polar coordinates to cartesian coordinates
-
+'''
 def convert_to_cartesian(angles, distances, cybot_x, cybot_y, cybot_theta):
 
     x_coords = []
@@ -190,7 +278,7 @@ def convert_to_cartesian(angles, distances, cybot_x, cybot_y, cybot_theta):
         y_coords.append(y)
 
     return x_coords, y_coords
-
+'''
 
 ### create a cartesian mapping function
 # figure out how to plot the objects on a cartesian map
@@ -306,6 +394,11 @@ def turn_right():
 # Left frame, command window, output window, and plot buttons
 ##btn_plot = tk.Button(left_frame, text="Begin Autonomous Mode", command=begin_auto_mode)
 ##btn_plot.grid(row=2, column=0, sticky="ew", pady=5)
+btn_connect = tk.Button(left_frame, text="Connect to CyBot", command=connect_to_cybot, state=tk.NORMAL)
+btn_connect.grid(row=1, column=0, sticky="ew", pady=5)
+
+btn_auto = tk.Button(left_frame, text="Begin Autonomous Mode", command=begin_auto_mode, state=tk.DISABLED)
+btn_auto.grid(row=2, column=0, sticky="ew", pady=5)
 
 lbl_txt_edit = tk.Label(left_frame, text="Command Window")
 lbl_txt_edit.grid(row=0, column=0, sticky="w", pady=5)
