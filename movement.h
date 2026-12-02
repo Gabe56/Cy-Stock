@@ -94,6 +94,12 @@ void turnDegrees(oi_t *sensor_data, double desiredAngle);
  */
 void turnGlobalHeading(oi_t *sensor_data, double target_heading);
 
+/**
+ * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
+ */
+void faceShelf(oi_t *sensor_data, struct Point middle_point);
+
+
 /*  Since the sensor's center is different form the robots center, and robots turns based on its center,
  *  we need to re-adjust angle from the sensor to be the angle from the center of the robot.
  *  There is a distance from robot's to sensor's centers. */

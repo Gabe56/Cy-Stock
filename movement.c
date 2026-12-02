@@ -256,6 +256,18 @@ void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
 }
 
 
+/**
+ * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
+ */
+void faceShelf(oi_t *sensor_data, struct Point middle_point) {
+    double dx = middle_point.x - robotPose.point.x;
+    double dy = middle_point.y - robotPose.point.y;
+
+    double target_heading = atan2(dy, dx) * (180.0 / PI);
+    turnGlobalHeading(sensor_data, target_heading);
+}
+
+
 /*
  * Wraps angle in degrees into range (-180, 180] degrees, so we don't have angles like -750 degrees.
  */
