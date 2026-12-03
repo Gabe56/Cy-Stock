@@ -20,11 +20,11 @@ int main() {
         char byte = uart_receive();
 
         if(byte == 'w') {
-            moveForward(sensor_data, 10, 100, 0);
+            moveForward(sensor_data, 10, 100, 1);
         }
 
         if(byte == 's') {
-            moveForward(sensor_data, -10, -100, 0);
+            moveForward(sensor_data, -10, -100, 1);
         }
 
         if(byte == 'a') {
