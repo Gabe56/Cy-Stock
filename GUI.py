@@ -27,7 +27,7 @@ window.title("Cy-Stock Control")
 window.geometry("1400x750")
 
 
-## Setup the GUI layout with three frames
+# Setup the GUI layout
 window.rowconfigure(0, weight=1)
 window.columnconfigure(0, weight=1)
 window.columnconfigure(1, weight=2)
@@ -334,7 +334,7 @@ toolbar.update()
 read_and_plot_scan_data()
 
 
-# Movement frame, used for simple movement
+# Movement frame, used for manual movement
 movement_frame = tk.Frame(left_frame)
 movement_frame.grid(row=6, column=0, pady=5)
 
