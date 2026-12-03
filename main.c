@@ -23,19 +23,23 @@ int main() {
             moveForward(sensor_data, 10, 100, 0);
         }
 
-        else if(byte == 's') {
+        if(byte == 's') {
             moveForward(sensor_data, -10, -100, 0);
         }
 
-        else if(byte == 'a') {
+        if(byte == 'a') {
             turnDegrees(sensor_data, 90);
         }
 
-        else if(byte == 'd') {
+        if(byte == 'd') {
             turnDegrees(sensor_data, -90);
         }
 
-        else if(byte == 'h') {
+        if(byte == 't'){
+            // toggle between auto and manual
+        }
+
+        if(byte == 'h') {
             int len = 0;
             Object objs[10];
 
@@ -46,11 +50,11 @@ int main() {
             Shelf shelf = scanning_create_shelf_from_objects(objs, len);
 
             if(shelf.state == NONE) {
-                uart_sendStr("No shelf\n");
-                continue;
+                sprintf(str, "No shelf\n");
+                uart_send_str(str);
             }
             sprintf(str, "%.1f,%.1f\n", shelf.robot_target_pos.x, shelf.robot_target_pos.y);
-            uart_sendStr(str);
+            uart_send_str(str);
         }
     }
 }
