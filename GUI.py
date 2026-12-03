@@ -56,7 +56,7 @@ right_frame.columnconfigure(0, weight=1)
 right_frame.rowconfigure(1, weight=1)
 
 
-### Connect the cybot to the GUI
+#Connect the cybot to the GUI
 def connect_to_cybot():
     global cybot_socket, receive_buffer
 
@@ -174,7 +174,7 @@ def send_command(command):
         return False
 
 
-### Autonomous mode
+#Autonomous mode
 def begin_auto_mode():
     if send_command("t\n"):
         txt_out.insert(tk.END, "Autonomous mode command sent\n")
@@ -198,7 +198,7 @@ def send_scan():
     txt_out.insert(tk.END, "Scanning...\n")
 
 
-# Scan data plotting function for polar coordinates
+# Scan data 
 def read_and_plot_scan_data():
     ax.clear()
     ax.set_thetamin(0)
@@ -223,7 +223,7 @@ def zoom_polar_plot(event):
     ax.set_rmax(ax.get_rmax() * scale_factor)
     canvas.draw_idle()
 
-# Plot objects detected during a scan
+# Plot objects detected 
 def plot_detected_objects():
     cartesian_ax.clear()
     cartesian_ax.set_title("Detected Objects")
@@ -277,8 +277,6 @@ def turn_right():
     if not receiving_scan:
         send_command("d\n")
 
-
-### Split the GUI into three frames
 
 # Left frame, command window, output window, and plot buttons
 lbl_txt_edit = tk.Label(left_frame, text="Command Window")
@@ -336,20 +334,20 @@ toolbar.update()
 read_and_plot_scan_data()
 
 
-### Manual Mode Buttons
+# Movement frame, used for simple movement
 movement_frame = tk.Frame(left_frame)
 movement_frame.grid(row=6, column=0, pady=5)
 
-btn_forward = tk.Button(movement_frame, text="Forward", command=forward)
+btn_forward = tk.Button(movement_frame, text="Forward (10cm)", command=forward)
 btn_forward.grid(row=0, column=1)
 
-btn_turn_left = tk.Button(movement_frame, text="Left", command=turn_left)
+btn_turn_left = tk.Button(movement_frame, text="Left (90)", command=turn_left)
 btn_turn_left.grid(row=1, column=0)
 
-btn_backward = tk.Button(movement_frame, text="Backward", command=backward)
+btn_backward = tk.Button(movement_frame, text="Backward (-10cm)", command=backward)
 btn_backward.grid(row=1, column=1)
 
-btn_turn_right = tk.Button(movement_frame, text="Right", command=turn_right)
+btn_turn_right = tk.Button(movement_frame, text="Right (90)", command=turn_right)
 btn_turn_right.grid(row=1, column=2)
 
 
