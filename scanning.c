@@ -19,12 +19,12 @@
 #include <stdlib.h>
 #include <math.h>
 
-#define threshold 20.0
+#define threshold 25.0
 #define throw_out_thresh 5
 #define clean_thresh 0.0
 #define average_times 3.0
 #define outlier_removal 15.0
-#define gradual_threshold 30.0
+#define gradual_threshold 300.0
 
 #define EDGE_THRESHOLD 7.5
 #define other_threshold 30.0
@@ -33,12 +33,14 @@
 #define FULL_THRESHOLD 10.0
 #define SHELF_WIDTH_THRESHOLD 20.0
 
-#define SCAN_RESOLUTION 2
-#define IR_MAX_VALID 200.0
+#define SCAN_RESOLUTION 1
+#define IR_MAX_VALID 75.0
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
 static char str[128];
+float return_data[181];
+float window[3];
 State* state;
 
 
@@ -112,10 +114,10 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 //    if(ping_send(&cycles, &distance) != 0) {
 //        return i + 1;
 //    }
-//    servo_move(middle_angle);
-//    timer_waitMillis(300);
-//    float distance = ping_send();
-    float distance = local_min;
+    servo_move(middle_angle);
+    timer_waitMillis(300);
+    float distance = ping_send();
+//    float distance = local_min;
 //    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
@@ -161,7 +163,6 @@ static int scanning_cmp_float(const void* a, const void* b) {
 }
 
 void scanning_median_filter(float data[], int length, int window_length) {
-    float return_data[length];
      // copy the original data to the return array so completed values do not interfere
     scanning_arrcopy(data, return_data, 0, length);
 
@@ -170,7 +171,6 @@ void scanning_median_filter(float data[], int length, int window_length) {
         int window_back = i - window_length / 2;
 
         // create a window of data to sort and find the median
-        float window[window_length];
         int k;
         for(k = 0; k < window_length; k++) {
             window[k] = data[window_back + k];

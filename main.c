@@ -15,7 +15,7 @@ int main() {
         if(byte == 'h') {
             int len = 0;
             Object objs[MAX_OBJECTS];
-            scanning_raw_scan();
+            scanning_clean_scan();
             scanning_plot_data();
             scanning_parse_objects(objs, &len);
             Shelf shelf = scanning_create_shelf_from_objects(objs, len);
