@@ -229,13 +229,17 @@ def plot_detected_objects():
     cartesian_ax.set_title("Detected Objects")
     cartesian_ax.set_xlabel("X (cm)")
     cartesian_ax.set_ylabel("Y (cm)")
-    cartesian_ax.set_aspect("equal", adjustable="box")
+    cartesian_ax.set_xlim(-50,50)
+    cartesian_ax.set_ylim(-5,100)
+    cartesian_ax.set_aspect("auto", adjustable="box")
     cartesian_ax.xaxis.set_major_locator(MultipleLocator(10))
     cartesian_ax.yaxis.set_major_locator(MultipleLocator(10))
     cartesian_ax.grid(True)
 
     # Plot the CyBot at the origin
     cartesian_ax.scatter(0, 0, color="red", marker="^", label="CyBot")
+
+
 
     if detected_objects:
         x_values, y_values, widths = zip(*detected_objects)
