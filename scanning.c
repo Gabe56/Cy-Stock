@@ -33,8 +33,10 @@
 #define FULL_THRESHOLD 10.0
 #define SHELF_WIDTH_THRESHOLD 20.0
 
+#define SCAN_RESOLUTION 2
 
-float scan_data_IR[91];
+
+float scan_data_IR[180 / SCAN_RESOLUTION + 1];
 static char str[128];
 State* state;
 
@@ -74,8 +76,8 @@ int object_detected(int index, Object objs[], int* len) {
     float local_min = scan_data_IR[i + 1];
     float local_max = scan_data_IR[i + 1];
 //     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
-    // bounds check first so scan_data_IR[i + 1] never reads past index 90
-    while(i < 90 && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
+    // bounds check first so scan_data_IR[i + 1] never reads past index max
+    while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
         if(scan_data_IR[i+1] < local_min){
            local_min = scan_data_IR[i+1];
         }
@@ -123,8 +125,8 @@ int object_detected(int index, Object objs[], int* len) {
 
 void scanning_plot_data() {
     int i = 0;
-    while(i < 91) {
-        sprintf(str, "%d\t%.1f", i * 2, scan_data_IR[i]);
+    while(i <= (180 / SCAN_RESOLUTION)) {
+        sprintf(str, "%d\t%.1f", i * SCAN_RESOLUTION, scan_data_IR[i]);
         uart_send_str(str);
         i++;
     }
@@ -171,22 +173,22 @@ void scanning_raw_scan() {
     timer_waitMillis(1000);
     lcd_printf("scanning...");
     int i;
-    for(i = 0; i <= 180; i += 2) {
+    for(i = 0; i <= 180; i += SCAN_RESOLUTION) {
         servo_move(i);
         float dist_ir = ir_read();
-        scan_data_IR[i / 2] = dist_ir;
+        scan_data_IR[i / SCAN_RESOLUTION] = dist_ir;
     }
     servo_move(0);
 }
 
 void scanning_clean_scan() {
     scanning_raw_scan();
-    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
+    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 3);
 }
 
 void scanning_parse_objects(Object objs[], int* len) {
     int i = 0;
-   while(i < 90) {
+   while(i < (180 / SCAN_RESOLUTION)) {
        // detect edge
        // find object based on large drops
        if((scan_data_IR[i + 1] - scan_data_IR[i]) < -threshold) {
