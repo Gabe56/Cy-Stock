@@ -12,7 +12,7 @@
 #define BOUNDARY_MIN_SIGNAL  2700
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
-struct RobotPose robotPose = {90.0, PI / 2.0, {0, 0}};
+State robotPose = {90.0, PI / 2.0, {0, 0}};
 
 
 /*
@@ -143,7 +143,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * Turns toward a global (x, y) target point and drives straight to it.
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
-MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement) {
+MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement) {
     // Find lengths of adjacent and oposite sides of "Manhattan distance" triangle.
     double dx = target.x - robotPose.point.x;
     double dy = target.y - robotPose.point.y;
@@ -259,7 +259,7 @@ void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
 /**
  * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
  */
-void faceShelf(oi_t *sensor_data, struct Point middle_point) {
+void faceShelf(oi_t *sensor_data, Point middle_point) {
     double dx = middle_point.x - robotPose.point.x;
     double dy = middle_point.y - robotPose.point.y;
 
