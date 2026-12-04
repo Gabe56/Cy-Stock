@@ -12,7 +12,11 @@
 #include "geometry.h"
 #include "lcd.h"
 #include "scanning.h"
+#include "uart.h"
+#include "Timer.h"
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 
 #define threshold 20.0
@@ -31,15 +35,12 @@
 
 
 float scan_data_IR[91];
-Object objects[10];
-int object_length;
-char str[50];
+static char str[128];
 State* state;
 
 
 void scanning_init(State* state_pointer) {
     state = state_pointer;
-    object_length = 0;
 
     lcd_init();
     init_uart(115200);
@@ -52,6 +53,9 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
     if(obj->linear_width < throw_out_thresh) {
         return;
     }
+    if(*len >= MAX_OBJECTS) {
+        return;
+    }
     if(obj->linear_width < EDGE_THRESHOLD) {
         obj->type = EDGE;
     } else {
@@ -60,22 +64,18 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
     objs[(*len)++] = *obj;
 }
 
-int smallest_width = 180;
-float smallest_linear_width = 1800;
-int target_angle = 90;
-int obj_number = 0;
-float target_distance = 0;
 // Got rid of software distance averaging
 int object_detected(int index, Object objs[], int* len) {
     int angular_width = 0;
-    int angle = index * 2; // starting point
+    int angle = (index + 1) * 2; // object starts at the sample after the drop
    // float distance = scan_data[index + 1];
 
     int i = index;
     float local_min = scan_data_IR[i + 1];
     float local_max = scan_data_IR[i + 1];
 //     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
-    while(scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && scan_data_IR[i + 1] - local_max < gradual_threshold && i <= 90) { //rm thresh / 2
+    // bounds check first so scan_data_IR[i + 1] never reads past index 90
+    while(i < 90 && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
         if(scan_data_IR[i+1] < local_min){
            local_min = scan_data_IR[i+1];
         }
@@ -86,6 +86,11 @@ int object_detected(int index, Object objs[], int* len) {
         i++;
     }
    int middle_angle = angle + angular_width / 2;
+
+    // reject objects near the edges of the sweep before spending time pinging them
+    if(middle_angle < 20 || middle_angle > 160) {
+        return i + 1;
+    }
 
    // dist scan
 //    servo_move(middle_angle);
@@ -101,11 +106,6 @@ int object_detected(int index, Object objs[], int* len) {
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
-    if(middle_angle < 20 || middle_angle > 160) {
-//         sprintf(str, "thrown: %d\t%.1f\t%d\t%.1f\n\r", middle_angle, linear_width, angular_width, distance);
-//         uart_send_str(str);
-        return i + 1;
-    }
     float radial_middle = middle_angle * (M_PI / 180.0);
     Object obj = {};
     Point pos = point_from_polar(distance, radial_middle);
@@ -130,28 +130,41 @@ void scanning_plot_data() {
     }
 }
 
-void scanning_arrcopy(float src[], float dest[], float start, float end) {
+void scanning_arrcopy(float src[], float dest[], int start, int end) {
     int i;
     for (i = start; i < end; i++) {
         dest[i] = src[i];
     }
 }
+// comparison function for qsort
+static int scanning_cmp_float(const void* a, const void* b) {
+    float a_float = *((const float*)a);
+    float b_float = *((const float*)b);
+    
+    if(a_float < b_float) return -1;
+    if(a_float > b_float) return 1;
+    return 0;
+}
 
 void scanning_median_filter(float data[], int length, int window_length) {
     float return_data[length];
+     // copy the original data to the return array so completed values do not interfere
     scanning_arrcopy(data, return_data, 0, length);
 
     int i;
     for(i = window_length / 2; i < length - window_length / 2; i++ ) {
-        int window_front = i + window_length / 2;
         int window_back = i - window_length / 2;
 
+        // create a window of data to sort and find the median
         float window[window_length];
-        scanning_arrcopy(data, window, window_back, window_front + 1);
-        float median = window[window_length / 2];
-        return_data[i] = median;
+        int k;
+        for(k = 0; k < window_length; k++) {
+            window[k] = data[window_back + k];
+        }
+        qsort(window, window_length, sizeof(float), scanning_cmp_float); // sort with c's built in quicksort
+        return_data[i] = window[window_length / 2];
     }
-    scanning_arrcopy(return_data, data, 0, length);
+    scanning_arrcopy(return_data, data, 0, length); // copy the filtered data back to the original array
 }
 
 void scanning_raw_scan() {
@@ -203,7 +216,7 @@ FullState scanning_height_scan(int angle) {
 
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
     Shelf shelf = {};
-    Object poles[10]; // for valid edges only
+    Object poles[MAX_OBJECTS]; // for valid edges only
     int pole_count = 0;
     int i;
     for (i = 0; i < num_objs; i++) {
@@ -216,15 +229,14 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
     int j;
     for (j = 0; j < pole_count; j++) {
         int k;
-        for(k = 0; k < pole_count; k++) {
-            if(k == j) continue;
+        for(k = j + 1; k < pole_count; k++) {
             Line line = line_from_points(poles[j].pos, poles[k].pos); // create line to calculate distance and bisector
             if(line.distance < SHELF_WIDTH_THRESHOLD) {
                 Line bisector = perpendicular_bisector(&line, line.distance / 2.0); // calc needed pos
                 Line bisector_neg = perpendicular_bisector(&line, -line.distance / 2.0); // calc needed pos
 
                 Line bis_dist = line_from_points(state->pos, bisector.point2);
-                Line bis_neg_dist = line_from_points(state->pos, bisector.point2);
+                Line bis_neg_dist = line_from_points(state->pos, bisector_neg.point2);
 
                 Line* target_line = (bis_dist.distance < bis_neg_dist.distance) ? &bisector : &bisector_neg;
 
