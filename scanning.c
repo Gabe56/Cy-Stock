@@ -34,6 +34,7 @@
 #define SHELF_WIDTH_THRESHOLD 20.0
 
 #define SCAN_RESOLUTION 2
+#define IR_MAX_VALID 200.0
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
@@ -67,14 +68,15 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
 }
 
 // Got rid of software distance averaging
-int object_detected(int index, Object objs[], int* len) {
-    int angular_width = 0;
+int object_detected(int index, Object objs[], int* len, int from_rise) {
+    int angular_width = SCAN_RESOLUTION;
     int angle = (index + 1) * SCAN_RESOLUTION; // object starts at the sample after the drop
    // float distance = scan_data[index + 1];
 
-    int i = index;
-    float local_min = scan_data_IR[i + 1];
-    float local_max = scan_data_IR[i + 1];
+    // start on the object's first sample so the loop never re-checks the jump that started it
+    int i = index + 1;
+    float local_min = scan_data_IR[i];
+    float local_max = scan_data_IR[i];
 //     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
     // bounds check first so scan_data_IR[i + 1] never reads past index max
     while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
@@ -87,11 +89,20 @@ int object_detected(int index, Object objs[], int* len) {
        angular_width += SCAN_RESOLUTION;
         i++;
     }
-   int middle_angle = angle + angular_width / 2;
+    // handle rising case
+    if(from_rise) {
+        int ended_with_rise = i < (180 / SCAN_RESOLUTION) && (scan_data_IR[i + 1] - scan_data_IR[i] >= threshold || scan_data_IR[i + 1] - local_min >= gradual_threshold);
+        if(!ended_with_rise) {
+            return i;
+        }
+    }
 
-    // reject objects near the edges of the sweep before spending time pinging them
+   // middle
+   int middle_angle = angle + (angular_width - SCAN_RESOLUTION) / 2;
+
+    // outside of usable range
     if(middle_angle < 20 || middle_angle > 160) {
-        return i + 1;
+        return i;
     }
 
    // dist scan
@@ -191,10 +202,13 @@ void scanning_parse_objects(Object objs[], int* len) {
     int i = 0;
    while(i < (180 / SCAN_RESOLUTION)) {
        // detect edge
-       // find object based on large drops
-       if((scan_data_IR[i + 1] - scan_data_IR[i]) < -threshold) {
-            int new_i = object_detected(i, objs, len);
-            i = new_i;
+       // find object based on large drops or rise
+       float step = scan_data_IR[i + 1] - scan_data_IR[i];
+       if(step < -threshold) {
+            i = object_detected(i, objs, len, 0);
+       } else if(step > threshold && scan_data_IR[i + 1] < IR_MAX_VALID) {
+            // robject is partially obscured by another one, so it is entered by a rise instead of a drop
+            i = object_detected(i, objs, len, 1);
        } else {
            i++;
        }
