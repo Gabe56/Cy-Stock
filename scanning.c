@@ -12,15 +12,19 @@
 #include "geometry.h"
 #include "lcd.h"
 #include "scanning.h"
+#include "uart.h"
+#include "Timer.h"
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 
-#define threshold 20.0
+#define threshold 25.0
 #define throw_out_thresh 5
 #define clean_thresh 0.0
 #define average_times 3.0
 #define outlier_removal 15.0
-#define gradual_threshold 30.0
+#define gradual_threshold 300.0
 
 #define EDGE_THRESHOLD 7.5
 #define other_threshold 30.0
@@ -31,11 +35,14 @@
 
 #define window_length 5
 
+#define SCAN_RESOLUTION 1
+#define IR_MAX_VALID 75.0
 
-float scan_data_IR[91];
-Object objects[10];
-int object_length;
-char str[50];
+
+float scan_data_IR[180 / SCAN_RESOLUTION + 1];
+static char str[128];
+float return_data[181];
+float window[3];
 State* state;
 
 float return_data[91];
@@ -44,7 +51,6 @@ float window[window_length];
 
 void scanning_init(State* state_pointer) {
     state = state_pointer;
-    object_length = 0;
 
     lcd_init();
     init_uart(115200);
@@ -67,6 +73,9 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
     if(obj->linear_width < throw_out_thresh) {
         return;
     }
+    if(*len >= MAX_OBJECTS) {
+        return;
+    }
     if(obj->linear_width < EDGE_THRESHOLD) {
         obj->type = EDGE;
     } else {
@@ -75,32 +84,43 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
     objs[(*len)++] = *obj;
 }
 
-int smallest_width = 180;
-float smallest_linear_width = 1800;
-int target_angle = 90;
-int obj_number = 0;
-float target_distance = 0;
 // Got rid of software distance averaging
-int object_detected(int index, Object objs[], int* len) {
-    int angular_width = 0;
-    int angle = index * 2; // starting point
+int object_detected(int index, Object objs[], int* len, int from_rise) {
+    int angular_width = SCAN_RESOLUTION;
+    int angle = (index + 1) * SCAN_RESOLUTION; // object starts at the sample after the drop
    // float distance = scan_data[index + 1];
 
-    int i = index;
-    float local_min = scan_data_IR[i + 1];
-    float local_max = scan_data_IR[i + 1];
+    // start on the object's first sample so the loop never re-checks the jump that started it
+    int i = index + 1;
+    float local_min = scan_data_IR[i];
+    float local_max = scan_data_IR[i];
 //     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
-    while(scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && scan_data_IR[i + 1] - local_max < gradual_threshold && i <= 90) { //rm thresh / 2
+    // bounds check first so scan_data_IR[i + 1] never reads past index max
+    while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
         if(scan_data_IR[i+1] < local_min){
            local_min = scan_data_IR[i+1];
         }
         if(scan_data_IR[i+1] > local_max){
             local_max = scan_data_IR[i+1];
         }
-       angular_width += 2;
+       angular_width += SCAN_RESOLUTION;
         i++;
     }
-   int middle_angle = angle + angular_width / 2;
+    // handle rising case
+    if(from_rise) {
+        int ended_with_rise = i < (180 / SCAN_RESOLUTION) && (scan_data_IR[i + 1] - scan_data_IR[i] >= threshold || scan_data_IR[i + 1] - local_min >= gradual_threshold);
+        if(!ended_with_rise) {
+            return i;
+        }
+    }
+
+   // middle
+   int middle_angle = angle + (angular_width - SCAN_RESOLUTION) / 2;
+
+    // outside of usable range
+    if(middle_angle < 20 || middle_angle > 160) {
+        return i;
+    }
 
    // dist scan
 //    servo_move(middle_angle);
@@ -109,21 +129,17 @@ int object_detected(int index, Object objs[], int* len) {
 //    if(ping_send(&cycles, &distance) != 0) {
 //        return i + 1;
 //    }
-   servo_move(middle_angle);
-   timer_waitMillis(1000);
-   float distance = ping_send();
+    servo_move(middle_angle);
+    timer_waitMillis(300);
+    float distance = ping_send();
+//    float distance = local_min;
 //    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
-    if(middle_angle < 20 || middle_angle > 160) {
-//         sprintf(str, "thrown: %d\t%.1f\t%d\t%.1f\n\r", middle_angle, linear_width, angular_width, distance);
-//         uart_send_str(str);
-        return i + 1;
-    }
     float radial_middle = middle_angle * (M_PI / 180.0);
     Object obj = {};
-    Point pos = point_from_polar(distance, radial_middle);
+    Point pos = point_from_polar(distance + linear_width / 2, radial_middle);
     pos_transform(&pos, state);
     obj.linear_width = linear_width;
     obj.pos = pos;
@@ -132,62 +148,81 @@ int object_detected(int index, Object objs[], int* len) {
     object_classify_edges(&obj, objs, len);
 
     send_object(&obj);
-    return i + 1;
+    return i;
 }
 
 void scanning_plot_data() {
     int i = 0;
-    while(i < 91) {
-        sprintf(str, "%d\t%.1f", i * 2, scan_data_IR[i]);
+    while(i <= (180 / SCAN_RESOLUTION)) {
+        sprintf(str, "%d\t%.1f", i * SCAN_RESOLUTION, scan_data_IR[i]);
         uart_send_str(str);
         i++;
     }
 }
 
-void scanning_arrcopy(float src[], float dest[], float start, float end) {
+void scanning_arrcopy(float src[], float dest[], int start, int end) {
     int i;
     for (i = start; i < end; i++) {
         dest[i] = src[i];
     }
 }
-void scanning_median_filter(float data[], int length) {
+// comparison function for qsort
+static int scanning_cmp_float(const void* a, const void* b) {
+    float a_float = *((const float*)a);
+    float b_float = *((const float*)b);
+    
+    if(a_float < b_float) return -1;
+    if(a_float > b_float) return 1;
+    return 0;
+}
+
+void scanning_median_filter(float data[], int length, int window_length) {
+     // copy the original data to the return array so completed values do not interfere
     scanning_arrcopy(data, return_data, 0, length);
 
     int i;
     for(i = window_length / 2; i < length - window_length / 2; i++ ) {
-        int window_front = i + window_length / 2;
         int window_back = i - window_length / 2;
-        scanning_arrcopy(data, window, window_back, window_front + 1);
+
+        // create a window of data to sort and find the median
+        int k;
+        for(k = 0; k < window_length; k++) {
+            window[k] = data[window_back + k];
+        }
+        qsort(window, window_length, sizeof(float), scanning_cmp_float); // sort with c's built in quicksort
         return_data[i] = window[window_length / 2];
     }
-    scanning_arrcopy(return_data, data, 0, length);
+    scanning_arrcopy(return_data, data, 0, length); // copy the filtered data back to the original array
 }
 void scanning_raw_scan() {
     timer_waitMillis(1000);
     lcd_printf("scanning...");
     int i;
-    for(i = 0; i <= 180; i += 2) {
+    for(i = 0; i <= 180; i += SCAN_RESOLUTION) {
         servo_move(i);
         float dist_ir = ir_read();
-        scan_data_IR[i / 2] = dist_ir;
+        scan_data_IR[i / SCAN_RESOLUTION] = dist_ir;
     }
     servo_move(0);
 }
 
 void scanning_clean_scan() {
     scanning_raw_scan();
-    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float));
+    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 3);
 }
 
 void scanning_parse_objects(Object objs[], int* len) {
     uart_scan_start();
     int i = 0;
-   while(i < 90) {
+   while(i < (180 / SCAN_RESOLUTION)) {
        // detect edge
-       // find object based on large drops
-       if((scan_data_IR[i + 1] - scan_data_IR[i]) < -threshold) {
-            int new_i = object_detected(i, objs, len);
-            i = new_i;
+       // find object based on large drops or rise
+       float step = scan_data_IR[i + 1] - scan_data_IR[i];
+       if(step < -threshold) {
+            i = object_detected(i, objs, len, 0);
+       } else if(step > threshold && scan_data_IR[i + 1] < IR_MAX_VALID) {
+            // robject is partially obscured by another one, so it is entered by a rise instead of a drop
+            i = object_detected(i, objs, len, 1);
        } else {
            i++;
        }
@@ -213,7 +248,7 @@ FullState scanning_height_scan(int angle) {
 
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
     Shelf shelf = {};
-    Object poles[10]; // for valid edges only
+    Object poles[MAX_OBJECTS]; // for valid edges only
     int pole_count = 0;
     int i;
     for (i = 0; i < num_objs; i++) {
@@ -226,8 +261,7 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
     int j;
     for (j = 0; j < pole_count; j++) {
         int k;
-        for(k = 0; k < pole_count; k++) {
-            if(k == j) continue;
+        for(k = j + 1; k < pole_count; k++) {
             Line line = line_from_points(poles[j].pos, poles[k].pos); // create line to calculate distance and bisector
             if(line.distance < SHELF_WIDTH_THRESHOLD) {
                 Line bisector = perpendicular_bisector(&line, line.distance / 2.0); // calc needed pos

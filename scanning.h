@@ -10,8 +10,7 @@
 #include "movement.h"
 #include "geometry.h"
 
-
-#endif /* SCANNING_H_ */
+#define MAX_OBJECTS 10
 
 
 
@@ -44,14 +43,13 @@ typedef struct {
 } Shelf;
 
 void scanning_init(State* state);
-void guidance_print(int moved_dist, int moved_angle);
-void do_scan(void);
 void scanning_plot_data();
-void clean_data(int size);
-void do_ir_dist(void);
 
 
 void scanning_raw_scan();
 void scanning_parse_objects(Object objs[], int* len);
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objects);
 void scanning_clean_scan();
+FullState scanning_height_scan(int angle);
+
+#endif /* SCANNING_H_ */

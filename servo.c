@@ -149,7 +149,7 @@ void servo_move(int degrees) {
     TIMER1_TBMATCHR_R &= 0x00000000;
     TIMER1_TBMATCHR_R = move;
     TIMER1_CTL_R |= 0x100;
-    timer_waitMillis(75);
+    timer_waitMillis(20);
 }
 
 

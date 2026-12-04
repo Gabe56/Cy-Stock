@@ -30,13 +30,7 @@ Line perpendicular_bisector(Line* line, float length) {
     float dx = line->differentials.x;
     float dy = line->differentials.y;
 
-    // slope of perpendicular line
-    float slope = (dy != 0) ? -dx / dy : 0; // loop to 0 if dy is 0
-
-    // Create a new point on the perpendicular bisector
-    float length_x = length / sqrt(1 + slope * slope); // from sqrt(x^2 + (slope*x)^2) = length
-    float length_y = slope * length_x;
-    Point new_point = {mid.x + length_x, mid.y + length_y}; // Move by length units perpendicular
+    Point new_point = {mid.x - dy / line->distance * length, mid.y + dx / line->distance * length}; // Move by length units perpendicular
 
     Line bisector = line_from_points(mid, new_point);
     return bisector;

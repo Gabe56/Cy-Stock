@@ -20,7 +20,7 @@
 extern volatile int button_event;
 extern volatile int button_num;
 
-char str[50];
+static char str[50];
 
 // insertion sort implementation
 void ir_sort(int data[], int data_length) {
