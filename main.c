@@ -14,7 +14,7 @@ int main() {
         char byte = uart_receive();
         if(byte == 'h') {
             int len = 0;
-            Object objs[10];
+            Object objs[MAX_OBJECTS];
             scanning_raw_scan();
             scanning_plot_data();
             scanning_parse_objects(objs, &len);
