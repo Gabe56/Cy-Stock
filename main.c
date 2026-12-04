@@ -16,7 +16,7 @@ typedef enum {
     
 } Program_State;
 
-Program_State program_state = UNKNOWN_TYPE;
+Program_State program_state = GOING_TO_EDGE;
 // variables shared between states will be declared here
 
 
