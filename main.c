@@ -5,25 +5,47 @@
 #include "ir.h"
 #include "servo.h"
 #include "ping.h"
+#include "movement.h"
 
-State robot_state = {{0, 0}, 0.0};
+
+typedef enum {
+    GOING_TO_EDGE,
+    SEARCHING_FOR_SHELF,
+    FOUND_SHELF,
+    END,
+    
+} Program_State;
+
+Program_State program_state = UNKNOWN_TYPE;
+// variables shared between states will be declared here
+
+
 int main() {
-    scanning_init(&robot_state);
-    // ping_calibrate();
+
     while(1) {
-        char byte = uart_receive();
-        if(byte == 'h') {
-            int len = 0;
-            Object objs[10];
-            scanning_raw_scan();
-            scanning_plot_data();
-            scanning_parse_objects(objs, &len);
-            Shelf shelf = scanning_create_shelf_from_objects(objs, len);
-            if(shelf.state == NONE) {
-                lcd_printf("No shelf");
-                continue;
-            };
-            lcd_printf("target x: %.1f, target y: %.1f", shelf.pos.x, shelf.pos.y);
+        switch(program_state) {
+            case GOING_TO_EDGE:
+                // code to move to edge and align
+
+                if() { //when we are aligned, then change state
+                    program_state = SEARCHING_FOR_SHELF;
+                    continue;
+                }
+
+                // state code
+                // code will repeat run until the conditional is met
+
+                break;
+            case SEARCHING_FOR_SHELF:
+                // this is where the robot will look around trying to find a shelf
+                break;
+            case FOUND_SHELF:
+                // this is where we will do our classifying scan
+                break;
+            case END:
+            // if we need any shutdown procedures
+                return 0;
+                break;
         }
     }
 }
