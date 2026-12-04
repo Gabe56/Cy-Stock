@@ -69,7 +69,7 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
 // Got rid of software distance averaging
 int object_detected(int index, Object objs[], int* len) {
     int angular_width = 0;
-    int angle = (index + 1) * 2; // object starts at the sample after the drop
+    int angle = (index + 1) * SCAN_RESOLUTION; // object starts at the sample after the drop
    // float distance = scan_data[index + 1];
 
     int i = index;
@@ -84,7 +84,7 @@ int object_detected(int index, Object objs[], int* len) {
         if(scan_data_IR[i+1] > local_max){
             local_max = scan_data_IR[i+1];
         }
-       angular_width += 2;
+       angular_width += SCAN_RESOLUTION;
         i++;
     }
    int middle_angle = angle + angular_width / 2;
@@ -101,16 +101,17 @@ int object_detected(int index, Object objs[], int* len) {
 //    if(ping_send(&cycles, &distance) != 0) {
 //        return i + 1;
 //    }
-   servo_move(middle_angle);
-   timer_waitMillis(1000);
-   float distance = ping_send();
+//    servo_move(middle_angle);
+//    timer_waitMillis(300);
+//    float distance = ping_send();
+    float distance = local_min;
 //    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
     float radial_middle = middle_angle * (M_PI / 180.0);
     Object obj = {};
-    Point pos = point_from_polar(distance, radial_middle);
+    Point pos = point_from_polar(distance + linear_width / 2, radial_middle);
     pos_transform(&pos, state);
     obj.linear_width = linear_width;
     obj.pos = pos;
@@ -120,7 +121,7 @@ int object_detected(int index, Object objs[], int* len) {
 
     sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.pos.x, obj.pos.y, angular_width, middle_angle, distance);
     uart_send_str(str);
-    return i + 1;
+    return i;
 }
 
 void scanning_plot_data() {
