@@ -12,7 +12,7 @@
 #define BOUNDARY_MIN_SIGNAL  2700
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
-struct RobotPose robotPose = {90.0, PI / 2.0, {0, 0}};
+State robotPose = {90.0, PI / 2.0, {0, 0}};
 
 
 /*
@@ -31,8 +31,8 @@ void robotPose_update(double dist_delta, double angle_delta) {
 
     // Update robotPose x, y if dist_delta is not zero and movement has happened.
     if (dist_delta != 0) {
-        robotPose.point.x += dist_delta * cos(robotPose.heading_rad);
-        robotPose.point.y += dist_delta * sin(robotPose.heading_rad);
+        robotPose.pos.x += dist_delta * cos(robotPose.heading_rad);
+        robotPose.pos.y += dist_delta * sin(robotPose.heading_rad);
     }
 }
 
@@ -139,16 +139,17 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
         oi_setWheels(0, 0);
         return MOVE_SUCCESS;
     }
+    uart_send_robot_state(&robotPose);
 }
 
 /*
  * Turns toward a global (x, y) target point and drives straight to it.
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
-MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement) {
+MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement) {
     // Find lengths of adjacent and oposite sides of "Manhattan distance" triangle.
-    double dx = target.x - robotPose.point.x;
-    double dy = target.y - robotPose.point.y;
+    double dx = target.x - robotPose.pos.x;
+    double dy = target.y - robotPose.pos.y;
 
     // Find distance to the point by calculating hypotenus of the triangle.
     double distance = sqrt((dx * dx) + (dy * dy));

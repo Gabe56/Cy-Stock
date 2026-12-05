@@ -124,8 +124,8 @@ def receive_cybot_data():
             if "," in line:
                 fields = line.split(",")
 
-                if len(fields) == 3 and receiving_scan:
-                    x, y, width = map(float, fields)
+                if len(fields) in (3, 4) and receiving_scan:
+                    x, y, width = map(float, fields[:3])
                     detected_objects.append((x, y, width))
 
                 elif len(fields) == 2:

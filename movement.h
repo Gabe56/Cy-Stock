@@ -2,29 +2,11 @@
 #define MOVEMENT_H
 
 #include "open_interface.h"
+#include "geometry.h"
 
 // ~~~~~~~~~~~~~~~~ DATA STRUCTURES ~~~~~~~~~~~~~~~~~~~~~~~~
 
-/*
- * Represent any point, like center of the roomba or pillar of a shelf. It is relative to (0, 0) of the roomba.
- */
-struct Point {
-    double x;
-    double y;
-};
-
-/*
- * Keeps track of the roomba's position during entire program execution.
- */
-struct RobotPose {
-    double heading_deg;     // Compas direction. If I pick up the cybot, preserving its orientation, and
-                            // place it at (0, 0), heading_deg will show orientation relative to initial 90 deg.
-    double heading_rad;     // Having this saves us computations during movement in robotPose_update
-
-    struct Point point;
-};
-
-extern struct RobotPose robotPose;
+extern State robotPose;
 
 /*
  *  Options for the return status of the movement.
@@ -71,7 +53,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * Turns toward a global (x, y) target point and drives straight to it.
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
-MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement);
+MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement);
 
 
 ///*

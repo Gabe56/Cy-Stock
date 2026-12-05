@@ -14,7 +14,6 @@
 
 
 
-
 typedef enum {
     EMPTY,
     HALF,
@@ -39,7 +38,7 @@ typedef struct {
 typedef struct {
     Point pos;
     Point robot_target_pos;
-    FullState state;
+    FullState full_state;
 } Shelf;
 
 void scanning_init(State* state);
@@ -50,6 +49,8 @@ void scanning_raw_scan();
 void scanning_parse_objects(Object objs[], int* len);
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objects);
 void scanning_clean_scan();
-FullState scanning_height_scan(int angle);
+FullState scanning_height_scan(int angle, Shelf* shelf);
+char* fullness_as_string(FullState full_state);
+
 
 #endif /* SCANNING_H_ */

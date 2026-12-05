@@ -1,6 +1,8 @@
 #include <math.h>
 #include "geometry.h"
 
+#define YAROSLAV_CORRECTOR (M_PI / 2.0)
+
 void updateLine(Line* line) {
     line->distance = sqrt(pow(line->point2.x - line->point1.x, 2) + pow(line->point2.y - line->point1.y, 2));
     line->differentials.x = line->point2.x - line->point1.x;
@@ -38,8 +40,8 @@ Line perpendicular_bisector(Line* line, float length) {
 
 void pos_transform(Point* point, State* state) {
     // matrix rotation + current position translation
-    float x_new = (point->x * cos(state->angle) - sin(state->angle) * point->y) + state->pos.x;
-    float y_new = (point->x * sin(state->angle) + cos(state->angle) * point->y) + state->pos.y;
+    float x_new = (point->x * cos(state->heading_rad - YAROSLAV_CORRECTOR) - sin(state->heading_rad - YAROSLAV_CORRECTOR) * point->y) + state->pos.x;
+    float y_new = (point->x * sin(state->heading_rad - YAROSLAV_CORRECTOR) + cos(state->heading_rad - YAROSLAV_CORRECTOR) * point->y) + state->pos.y;
     point->x = x_new;
     point->y = y_new;
 }

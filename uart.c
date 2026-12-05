@@ -18,6 +18,7 @@ int data_p = 0;
 char str_buf[21];
 int str_p = 0;
 
+static char str[128];
 
 void uart_int() {
     //clear interrupt, then add byte to stack
@@ -167,4 +168,14 @@ void uart_end() {
 
 void uart_scan_start() {
     uart_send_str("STARTSCAN");
+}
+
+void uart_send_point(Point* point) {
+    sprintf(str, "%.1f,%.1f", point->x, point->y);
+    uart_send_str(str);
+}
+
+void uart_send_robot_state(State* state) {
+    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
+    uart_send_str(str);
 }
