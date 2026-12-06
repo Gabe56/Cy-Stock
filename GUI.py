@@ -17,6 +17,10 @@ receive_buffer = ""
 detected_objects = []
 object_colors = {"EDGE":"blue", "OTHER":"black"}
 
+cliff_detections = []
+cliff_colors = {"FR": "black", "FL": "black", "R": "black", "L": "black"}
+sensor = "RANDOM"
+cliff_sensor_positions = {"FR": (4, 15), "FL": (-4, 15), "R": (15, 8), "L": (-15, 8)}
 
 cybot_x = 0.0
 cybot_y = 0.0
@@ -86,8 +90,8 @@ def connect_to_cybot():
 
 
 def add_detected_object(x, y, width, object_type):
-    tolerance = 5
-    width_tolerance = 2  #### Adjust this based on testing the scans
+    tolerance = 10
+    width_tolerance = 5  #### Adjust this based on testing the scans
 
     for i, obj in enumerate(detected_objects):
         old_x, old_y, old_width, old_type = obj
@@ -128,16 +132,34 @@ def receive_cybot_data():
     receive_buffer += text
     txt_out.insert(tk.END, text)
 
+    map_updated = False
+
     # Separate received data into lines
     while "\n" in receive_buffer:
         line, receive_buffer = receive_buffer.split("\n", 1)
         line = line.strip()
 
         # Remove echoed scan command
-        if receiving_scan and not scan_angles and line.startswith("h"):
+        if receiving_scan and line.startswith("h"):
             line = line[1:].strip()
 
         if not line:
+            continue
+
+        # cliff sensor data
+        if line.startswith("BLACK,"):
+            sensor = line.split(",")[1].strip()
+
+            if sensor in cliff_sensor_positions:
+                try:
+                    x, y = get_cliff_sensor_position(sensor)
+                    cliff_detections.append((x, y, sensor))
+                    txt_out.insert(tk.END,f"Cliff detected at sensor: {sensor}\n")
+                    txt_out.see(tk.END)
+                    plot_detected_objects()
+                except Exception as e:
+                    print("Cliff plotting error:", e)
+
             continue
 
         # Begin object detection
@@ -180,7 +202,7 @@ def receive_cybot_data():
                     if cybot_positions[-1] != (cybot_x, cybot_y):
                         cybot_positions.append((cybot_x, cybot_y))
                     
-                    plot_detected_objects()
+                    map_updated = True
                 
                 elif len(fields) == 2:
                     x_move, y_move = map(float, fields)
@@ -211,9 +233,22 @@ def receive_cybot_data():
 
         except ValueError:
             continue
+    if map_updated:
+        plot_detected_objects()
 
     txt_out.see(tk.END)
     window.after(50, receive_cybot_data)
+
+def get_cliff_sensor_position(sensor):
+    local_x, local_y = cliff_sensor_positions[sensor] # Get sensor's local position relative to robot center
+
+    theta = np.radians(cybot_orientation) # Convert robot orientation to radians
+
+    # turn local sensor location to field location
+    field_x = cybot_x + local_x * np.sin(theta) + local_y * np.cos(theta)
+    field_y = cybot_y - local_x * np.cos(theta) + local_y * np.sin(theta)
+
+    return field_x, field_y
 
 def send_command(command):
     if cybot_socket is None:
@@ -295,7 +330,7 @@ def plot_detected_objects():
 
 
     ###### Change Radius to actual cybot radius
-    cybot_circle = Circle((cybot_x, cybot_y), radius=, color="red", alpha=0.6, label="Cybot")
+    cybot_circle = Circle((cybot_x, cybot_y), radius=17, color="red", alpha=0.6, label="Cybot")
     cartesian_ax.add_patch(cybot_circle)
 
     # Display cybot orientation
@@ -306,19 +341,26 @@ def plot_detected_objects():
         
 
         for x, y, width, object_type in detected_objects:
-            color = object_colors.get(object_type, "orange") # sets default object color to orange for testing, we realistically should only see gray and blue since gray is for any other object that not a shelf
-            object_circle = Circle((x,y), radius=width/2, color="blue", alpha=0.6)
+            color = object_colors.get(object_type, "black")
+            object_circle = Circle((x,y), radius=width/2, color=color, alpha=0.6)
             cartesian_ax.add_patch(object_circle)
             cartesian_ax.annotate(f"{object_type}\n{width:.1f} cm wide", (x, y), xytext=(5, 5), textcoords="offset points")
 
     else:
         cartesian_ax.text(0.5, 0.5, "No objects detected", transform=cartesian_ax.transAxes, ha="center")
 
+    # Plot cliff sensor detections
+    for x, y, sensor in cliff_detections:
+
+        cartesian_ax.scatter(x, y,color="black",marker="X",s=100,label="Cliff Detection" if sensor == "FR" else "")
+
+        cartesian_ax.annotate(sensor,(x, y),xytext=(5, 5),textcoords="offset points",fontsize=8)
+
     # Plot where the CyBot will go
     if target_position is not None:
         x_move, y_move = target_position
         cartesian_ax.scatter(x_move, y_move, color="green", marker="x", label="Go To")
-        cartesian_ax.plot([cybot_x, x_move], [cybot_y, y_move], color="green", linstyle=":")
+        cartesian_ax.plot([cybot_x, x_move], [cybot_y, y_move], color="green", linestyle=":", linewidth=2.5)
 
     cartesian_ax.autoscale_view()
     cartesian_ax.margins(0.15)
