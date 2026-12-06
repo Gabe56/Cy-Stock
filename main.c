@@ -17,6 +17,7 @@ int main() {
     while(1) {
         char byte = uart_receive();
         if(byte == 'h') {
+            uart_send_robot_state(robot_state); 
             int len = 0;
             Object objs[MAX_OBJECTS];
             scanning_raw_scan();
@@ -28,8 +29,10 @@ int main() {
                 continue;
             };
             MoveStatus status = moveToPoint(sensor_data, shelf.robot_target_pos, 100, 0);
+            uart_send_robot_state(robot_state);
             float angle = atan2(shelf.pos.y - shelf.robot_target_pos.y, shelf.pos.x - shelf.robot_target_pos.x) * (180.0 / M_PI);
             turnGlobalHeading(sensor_data, angle);
+            uart_send_robot_state(robot_state);
             shelf.full_state = scanning_height_scan(90, &shelf);
             char* fullness = fullness_as_string(shelf.full_state);
             lcd_printf("target x: %.1f, target y: %.1f, shelf fullness: %s", shelf.pos.x, shelf.pos.y, fullness);
