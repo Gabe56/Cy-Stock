@@ -12,21 +12,13 @@
 #include <math.h>
 
 //bot 08
-int servo_180 = 36983;
-int servo_135 = 29892;
-int servo_90 = 22801;
-int servo_45 = 15710;
-int servo_0 = 8619;
+//int servo_180 = 36983;
+//int servo_135 = 29892;
+//int servo_90 = 22801;
+//int servo_45 = 15710;
+//int servo_0 = 8619;
 
 #define servo_calibration 152.5777777778
-
-
-// for bot 24 (cursed)
-// 180 degrees: TBMATCHR = 73500
-// 135 degrees: TBMATCHR = around 83000
-// 90 degrees: TBMATCHR = 21500
-// 45 degrees: TBMATCHR = 28000
-// 0 degrees: TBMATCHR = 35000
 
 //bot 24
 
@@ -35,11 +27,11 @@ int servo_0 = 8619;
 //#define servo_starting_pos 21500 // 90 degrees
 //#define servo_calibration 155.556
 //
-//int servo_180 = 7000;
-//int servo_135 = 13500;
-//int servo_90  = 21000;
-//int servo_45 = 28500;
-//int servo_0 = 35000;
+int servo_180 = 7000;
+int servo_135 = 13500;
+int servo_90  = 21000;
+int servo_45 = 28500;
+int servo_0 = 35000;
 
 // bot 3
 //#define servo_calibration 152.97222222 // 35000 - 7465 / 180
@@ -144,7 +136,6 @@ void servo_move(int degrees) {
     degrees = fmax(0, fmin(degrees, 180)); // ensure degrees is between 0 and 180
     //linear formula for servo value
     int move = servo_0 + ((servo_180 - servo_0) * degrees) / 180;
-
     // set pwm pulse width
     TIMER1_TBMATCHR_R &= 0x00000000;
     TIMER1_TBMATCHR_R = move;
