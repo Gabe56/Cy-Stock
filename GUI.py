@@ -105,6 +105,19 @@ def add_detected_object(x, y, width, object_type):
     detected_objects.append((x, y, width, object_type))
 
 
+def add_cliff_detection(x,y,sensor):
+    tolerance = 3
+
+    for old_x, old_y, old_sensor in cliff_detections:
+        seperation = np.hypot(x-old_x, y-old_y)
+
+        if seperation < tolerance:
+            return
+
+    cliff_detections.append((x,y,sensor))
+    
+
+
 def receive_cybot_data():
     global receive_buffer, cybot_socket, receiving_scan, target_position
     global cybot_x, cybot_y, cybot_orientation
@@ -140,7 +153,7 @@ def receive_cybot_data():
         line = line.strip()
 
         # Remove echoed scan command
-        if receiving_scan and line.startswith("h"):
+        if line and line[0] in "hwasdrt":
             line = line[1:].strip()
 
         if not line:
@@ -148,17 +161,15 @@ def receive_cybot_data():
 
         # cliff sensor data
         if line.startswith("BLACK,"):
+            fields = line.split(",")
             sensor = line.split(",")[1].strip()
 
             if sensor in cliff_sensor_positions:
-                try:
-                    x, y = get_cliff_sensor_position(sensor)
-                    cliff_detections.append((x, y, sensor))
-                    txt_out.insert(tk.END,f"Cliff detected at sensor: {sensor}\n")
-                    txt_out.see(tk.END)
-                    plot_detected_objects()
-                except Exception as e:
-                    print("Cliff plotting error:", e)
+                x, y = get_cliff_sensor_position(sensor)
+                add_cliff_detection(x, y, sensor)
+
+                txt_out.insert(tk.END, f"Cliff detected: {sensor} at ({y:.1f})\n")
+                map_updated = True
 
             continue
 
@@ -352,9 +363,9 @@ def plot_detected_objects():
     # Plot cliff sensor detections
     for x, y, sensor in cliff_detections:
 
-        cartesian_ax.scatter(x, y,color="black",marker="X",s=100,label="Cliff Detection" if sensor == "FR" else "")
+        cartesian_ax.scatter(x, y,color="black",marker="X",s=100, zorder=3, label="Cliff detected" if == 0 else None)
 
-        cartesian_ax.annotate(sensor,(x, y),xytext=(5, 5),textcoords="offset points",fontsize=8)
+        cartesian_ax.annotate(sensor,(x, y),xytext=(5, 5),textcoords="offset points",fontsize=8, zorder=4)
 
     # Plot where the CyBot will go
     if target_position is not None:
