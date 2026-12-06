@@ -2,7 +2,7 @@
 #include "open_interface.h"
 #include <math.h>
 #include <stdio.h>
-#include "uart.h"
+#include "my_uart.h"
 
 #define PI 3.14159265358979323846
 
@@ -12,7 +12,7 @@
 #define BOUNDARY_MIN_SIGNAL  2700
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
-State robotPose = {90.0, PI / 2.0, {0, 0}};
+struct RobotPose robotPose = {90.0, PI / 2.0, {0, 0}};
 
 
 /*
@@ -31,12 +31,8 @@ void robotPose_update(double dist_delta, double angle_delta) {
 
     // Update robotPose x, y if dist_delta is not zero and movement has happened.
     if (dist_delta != 0) {
-        robotPose.pos.x += dist_delta * cos(robotPose.heading_rad);
-        robotPose.pos.y += dist_delta * sin(robotPose.heading_rad);
-    }
-    // Transmit the updated position and heading
-    if (dist_delta != 0 || angle_delta != 0){
-        uart_send_robot_state(&robotPose);
+        robotPose.point.x += dist_delta * cos(robotPose.heading_rad);
+        robotPose.point.y += dist_delta * sin(robotPose.heading_rad);
     }
 }
 
@@ -57,13 +53,12 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     if (distanceCentimeters >= 0) {
         while (traveled < distanceMillimeters) {
             oi_update(sensor_data);
-            char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
 
             // Toggling driving mode while the robot is moving
-            if (uart_data == 't') {
+            if (flag == 1 && uart_data == 't') {
                 oi_setWheels(0, 0);
                 return MOVE_ABORTED_UART;
             }
@@ -125,13 +120,12 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     } else {
         while (traveled > distanceMillimeters) {
             oi_update(sensor_data);
-            char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
 
             // allow toggling driving mode while reversing
-            if (uart_data == 't') {
+            if (flag == 1 && uart_data == 't') {
                 oi_setWheels(0, 0);
                 return MOVE_ABORTED_UART;
             }
@@ -149,10 +143,10 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * Turns toward a global (x, y) target point and drives straight to it.
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
-MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement) {
+MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement) {
     // Find lengths of adjacent and oposite sides of "Manhattan distance" triangle.
-    double dx = target.x - robotPose.pos.x;
-    double dy = target.y - robotPose.pos.y;
+    double dx = target.x - robotPose.point.x;
+    double dy = target.y - robotPose.point.y;
 
     // Find distance to the point by calculating hypotenus of the triangle.
     double distance = sqrt((dx * dx) + (dy * dy));
@@ -259,6 +253,18 @@ void turnDegrees(oi_t *sensor_data, double desiredAngle) {
 void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
     double angle_delta = normalize_angle(target_heading - robotPose.heading_deg);
     turnDegrees(sensor_data, angle_delta);
+}
+
+
+/**
+ * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
+ */
+void faceShelf(oi_t *sensor_data, struct Point middle_point) {
+    double dx = middle_point.x - robotPose.point.x;
+    double dy = middle_point.y - robotPose.point.y;
+
+    double target_heading = atan2(dy, dx) * (180.0 / PI);
+    turnGlobalHeading(sensor_data, target_heading);
 }
 
 
