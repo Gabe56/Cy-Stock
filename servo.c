@@ -9,6 +9,7 @@
 #include "timer.h"
 #include "lcd.h"
 #include "button.h"
+#include <math.h>
 
 // for bot 24 (cursed)
 // 180 degrees: TBMATCHR = 73500
@@ -31,7 +32,7 @@
 //int servo_0 = 35000;
 
 // bot 3
-#define servo_starting_pos 21016 // 90 degrees
+#define servo_starting_pos 7400 // 0 degrees
 //#define servo_calibration 152.97222222 // 35000 - 7465 / 180
 #define servo_calibration 152.127777778 // 34848 - 7465 / 180
 
@@ -71,7 +72,6 @@ int servo_0 = 7400;
 void servo_init() {
     SYSCTL_RCGCGPIO_R |= 0x2; //portb clock
     SYSCTL_RCGCTIMER_R |= 0x2; // timer 1 clock enable
-    timer_waitMillis(1);
 
     GPIO_PORTB_DEN_R |= 0x20; //enable pin5
     GPIO_PORTB_DIR_R |= 0x20; //out dir
@@ -132,13 +132,7 @@ void servo_calibrate() {
 
 void servo_move(int degrees) {
     // cap values
-    if (degrees < 0){
-        degrees = 0;
-    }
-    if (degrees > 180){
-        degrees = 180;
-    }
-
+    degrees = fmax(0, fmin(degrees, 180)); // ensure degrees is between 0 and 180
     //linear formula for servo value
     int move = servo_0 + ((servo_180 - servo_0) * degrees) / 180;
 
@@ -146,7 +140,5 @@ void servo_move(int degrees) {
     TIMER1_TBMATCHR_R &= 0x00000000;
     TIMER1_TBMATCHR_R = move;
     TIMER1_CTL_R |= 0x100;
-    timer_waitMillis(250);
+    timer_waitMillis(20);
 }
-
-
