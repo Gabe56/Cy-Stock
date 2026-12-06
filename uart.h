@@ -21,6 +21,6 @@ void uart_clear_buf();
 void uart_end();
 void uart_scan_start();
 void uart_send_point(Point* point);
-void uart_send_robot_state(State* state);
+//void uart_send_robot_state(State* state);
 
 #endif /* UART_H_ */

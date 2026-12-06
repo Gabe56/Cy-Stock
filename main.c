@@ -21,27 +21,23 @@ int main() {
     // ping_calibrate();
     while(1) {
         char byte = uart_receive();
-
-        if(byte == 'w') {
-            moveForward(sensor_data, 10, 100, 1);
+        //manual movement
+        if(byte == 'w'){
+          moveForward(sensor_data, 10, 100, 0);
+          uart_send_robot_state(robot_state);
         }
-
-        if(byte == 's') {
-            moveForward(sensor_data, -10, -100, 1);
+        if(byte == 's'){
+          moveForward(sensor_data, -10, -100, 0);
+          uart_send_robot_state(robot_state);
         }
-
-        if(byte == 'a') {
-            turnDegrees(sensor_data, 90);
+        if(byte == 'a'){
+          turnDegrees(sensor_data, 45);
+          uart_send_robot_state(robot_state);
         }
-
-        if(byte == 'd') {
-            turnDegrees(sensor_data, -90);
+        if(byte == 'd'){
+          turnDegrees(sensor_data, -45);
+          uart_send_robot_state(robot_state);
         }
-
-        if(byte == 't'){
-            // toggle between auto and manual
-        }
-
         if(byte == 'h') {
             int len = 0;
             Object objs[MAX_OBJECTS];
@@ -63,23 +59,7 @@ int main() {
             lcd_printf("target x: %.1f, target y: %.1f, shelf fullness: %s", shelf.pos.x, shelf.pos.y, fullness);
         }
 
-        //manual movement
-        if(byte == 'w'){
-            moveForward(sensor_data, 10, 100, 1);
-            uart_send_robot_state(robot_state);
-        }
-        else if(byte == 's'){
-            moveForward(sensor_data, -10, -100, 0);
-            uart_send_robot_state(robot_state);
-        }
-        else if(byte == 'a'){
-            turnDegrees(sensor_data, 45);
-            uart_send_robot_state(robot_state);
-        }
-        else if(byte == 'd'){
-            turnDegrees(sensor_data, -45);
-            uart_send_robot_state(robot_state);
-        }
+
 
         cliff_update(sensor_data);
 

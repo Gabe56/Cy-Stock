@@ -85,5 +85,5 @@ void handleBump(oi_t *sensor_data, char sensorTriggered, double *traveled);
 
 char checkBump(oi_t *sensor_data);
 
-
+void uart_send_robot_state(State* state);
 #endif

@@ -32,7 +32,7 @@
 #define SHELF_WIDTH_THRESHOLD 50.0
 
 #define SCAN_RESOLUTION 1
-#define IR_MAX_VALID 100
+#define IR_MAX_VALID 80
 
 #define MAX_DIST_TOLERANCE 15
 #define MAX_OBJECT_SIZE 30
@@ -138,7 +138,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
    int middle_angle = angle + (angular_width - SCAN_RESOLUTION) / 2;
 
     // outside of usable range
-    if(middle_angle < 20 || middle_angle > 160) {
+    if(middle_angle < 30 || middle_angle > 150) {
         return i;
     }
 
@@ -292,8 +292,8 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
             sprintf(str, "edge distances: %.1f", line.distance);
             uart_send_str(str);
             if(line.distance < SHELF_WIDTH_THRESHOLD) {
-                Line bisector = perpendicular_bisector(&line, line.distance / 2.0); // calc needed pos
-                Line bisector_neg = perpendicular_bisector(&line, -line.distance / 2.0); // calc needed pos
+                Line bisector = perpendicular_bisector(&line, line.distance); // calc needed pos
+                Line bisector_neg = perpendicular_bisector(&line, -line.distance); // calc needed pos
 
                 Line bis_dist = line_from_points(state->pos, bisector.point2);
                 Line bis_neg_dist = line_from_points(state->pos, bisector_neg.point2);

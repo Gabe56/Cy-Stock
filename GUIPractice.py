@@ -153,7 +153,7 @@ def receive_cybot_data():
         line = line.strip()
 
         # Remove echoed scan command
-        if line and line[0] in "hwasdrt":
+        if line and line[0] in "h":
             line = line[1:].strip()
 
         if not line:

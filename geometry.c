@@ -47,7 +47,9 @@ void pos_transform(Point* point, State* state) {
 }
 Point point_from_polar(float distance, float angle) {
     // Convert polar coordinates to Cartesian coordinates
+//    float x_correct = 13.0 * cos(angle);
+//    float y_correct = 13.0 * sin(angle);
     float x = distance * cos(angle);
-    float y = distance * sin(angle);
+    float y = distance * sin(angle) + 13;
     return (Point){x, y};
 }

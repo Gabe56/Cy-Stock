@@ -25,7 +25,7 @@ typedef enum {
 typedef enum object_type {
     EDGE,
     BOX,
-    OTHER,
+    OTHER_OBJECT,
     UNKNOWN_TYPE
 } ObjectType;
 

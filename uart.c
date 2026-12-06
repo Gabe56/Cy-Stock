@@ -175,7 +175,7 @@ void uart_send_point(Point* point) {
     uart_send_str(str);
 }
 
-void uart_send_robot_state(State* state) {
-    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
-    uart_send_str(str);
-}
+//void uart_send_robot_state(State* state) {
+//    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
+//    uart_send_str(str);
+//}

@@ -3,16 +3,22 @@
 #include <math.h>
 #include <stdio.h>
 #include "uart.h"
-#include "cliff.h"
 
 #define PI 3.14159265358979323846
 
 #define DIST_SCALE  1.0             // actual_cm / reported_cm
 #define ANGLE_SCALE 1.0             // actual_deg / reported_deg
+#define HOLE_MAX_SIGNAL      1000
+#define BOUNDARY_MIN_SIGNAL  2700
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
 State robotPose = {90.0, PI / 2.0, {0, 0}};
+char str[128];
 
+void uart_send_robot_state(State* state) {
+    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
+    uart_send_str(str);
+}
 
 /*
  * Updates RobotPose struct based on current movement or rotation. dist_delta comes in centimeters.
@@ -35,48 +41,7 @@ void robotPose_update(double dist_delta, double angle_delta) {
     }
 }
 
-MoveStatus check_Hazards(oi_t *sensor_data){
-    cliff_values status = cliff_status();
-    char bump;
 
-    // categorize cliff sensor readings
-    if (status.left == WHITE) {
-        return CLIFF_BOUNDARY_L;
-    }
-    if (status.left == BLACK) {
-        return CLIFF_HOLE_L;
-    }
-    if (status.front_left == WHITE) {
-        return CLIFF_BOUNDARY_FL;
-    }
-    if (status.front_left == BLACK) {
-        return CLIFF_HOLE_FL;
-    }
-    if (status.front_right == WHITE) {
-        return CLIFF_BOUNDARY_FR;
-    }
-    if (status.front_right == BLACK) {
-        return CLIFF_HOLE_FR;
-    }
-    if (status.right == WHITE) {
-        return CLIFF_BOUNDARY_R;
-    }
-    if (status.right == BLACK) {
-        return CLIFF_HOLE_R;
-    }
-
-    // categorize bump sensor readings
-    bump = checkBump(sensor_data);
-
-    if (bump == 'r') {
-        return HIT_BUMP_R;
-    }
-    if (bump == 'l') {
-        return HIT_BUMP_L;
-    }
-
-    return MOVE_SUCCESS;
-}
 /*
  * Moves the robot forward for a certain distance based on centimeters parameter.
  * You can pass decimal distance, like 25.6 centimeters.
@@ -92,16 +57,12 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     // Option 1, 2: Forward safe and unsafe movement
     if (distanceCentimeters >= 0) {
         while (traveled < distanceMillimeters) {
-            if(safeMovement){
-              cliff_update(sensor_data);
-            }
-            else {
-              oi_update(sensor_data);
-            }
+            oi_update(sensor_data);
             char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+            uart_send_robot_state(&robotPose);
 
             // Toggling driving mode while the robot is moving
             if (uart_data == 't') {
@@ -111,15 +72,52 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 
             // if safeMovement is enabled
             if (safeMovement) {
-                MoveStatus hazards = check_Hazards(sensor_data);
-                if(hazards != MOVE_SUCCESS){
+                // Cliff Left: Boundary or hole?
+                if (sensor_data->cliffLeftSignal > BOUNDARY_MIN_SIGNAL) {
                     oi_setWheels(0, 0);
-                    return hazards;
+                    return CLIFF_BOUNDARY_L;
+                } else if (sensor_data->cliffLeftSignal < HOLE_MAX_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_HOLE_L;
+
+                // Cliff Front Left: Boundary or hole?
+                } else if (sensor_data->cliffFrontLeftSignal > BOUNDARY_MIN_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_BOUNDARY_FL;
+                } else if (sensor_data->cliffFrontLeftSignal < HOLE_MAX_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_HOLE_FL;
+
+                // Cliff Front Right: Boundary or hole?
+                } else if (sensor_data->cliffFrontRightSignal > BOUNDARY_MIN_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_BOUNDARY_FR;
+                } else if (sensor_data->cliffFrontRightSignal < HOLE_MAX_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_HOLE_FR;
+
+                // Cliff Right: Boundary or hole?
+                } else if (sensor_data->cliffRightSignal > BOUNDARY_MIN_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_BOUNDARY_R;
+                } else if (sensor_data->cliffRightSignal < HOLE_MAX_SIGNAL) {
+                    oi_setWheels(0, 0);
+                    return CLIFF_HOLE_R;
+
+                // Right bumper has triggered
+                } else if (sensor_data->bumpRight) {
+                    oi_setWheels(0, 0);
+                    return HIT_BUMP_R;
+
+                // Left bumper has triggered
+                } else if (sensor_data->bumpLeft) {
+                    oi_setWheels(0, 0);
+                    return HIT_BUMP_L;
                 }
+            }
 
             // Add traveled distance to the accumulator
             traveled = traveled + sensor_data->distance;
-            }
         }
 
         oi_setWheels(0, 0);
@@ -128,16 +126,12 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     // Option 3: Backward movement
     } else {
         while (traveled > distanceMillimeters) {
-            if(safeMovement){
-                cliff_update(sensor_data);
-            }
-            else{
-                oi_update(sensor_data);
-            }
+            oi_update(sensor_data);
             char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+            uart_send_robot_state(&robotPose);
 
             // allow toggling driving mode while reversing
             if (uart_data == 't') {
@@ -145,23 +139,13 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
                 return MOVE_ABORTED_UART;
             }
 
-            // if safeMovement is enabled
-            if (safeMovement) {
-                MoveStatus hazards = check_Hazards(sensor_data);
-                if(hazards != MOVE_SUCCESS){
-                    oi_setWheels(0, 0);
-                    return hazards;
-                }
-
             // Add traveled distance to the accumulator
             traveled = traveled + sensor_data->distance;
-            }
         }
 
         oi_setWheels(0, 0);
         return MOVE_SUCCESS;
     }
-    uart_send_robot_state(&robotPose);
 }
 
 /*
@@ -261,6 +245,7 @@ void turnDegrees(oi_t *sensor_data, double desiredAngle) {
 
         // Update robot's heading.
         robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+        uart_send_robot_state(&robotPose);
 
         // Add completed rotatation to the accumulator.
         totalAngle = totalAngle + sensor_data->angle;
@@ -418,4 +403,3 @@ void calculate_adjusted_angle(double *sensor_angle, int *dist_to_move) {
         *dist_to_move = 0;
     }
 }
-

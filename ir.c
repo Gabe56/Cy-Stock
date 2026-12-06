@@ -11,10 +11,16 @@
 #include "lcd.h"
 #include "button.h"
 #include "math.h"
+#include "servo.h"
 
-#define A 124.99317
-#define B -0.00182458
-#define C 7.80083
+//#define A 124.99317
+//#define B -0.00182458
+//#define C 7.80083
+
+// bot 3
+#define A 160.31168
+#define B -0.00201597
+#define C 8.26176
 #define IR_SAMPLE_TIMES 8
 
 extern volatile int button_event;
@@ -36,6 +42,8 @@ void ir_sort(int data[], int data_length) {
 }
 // calibrate ir (pt2)
 void ir_calibrate() {
+    servo_init();
+    servo_move(90);
     button_init();
     init_button_interrupts(); //using buttons
     lcd_init();
