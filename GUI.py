@@ -15,6 +15,13 @@ cybot_socket = None
 receive_buffer = ""
 
 detected_objects = []
+object_colors = {"EDGE":"blue", "OTHER":"black"}
+
+
+cybot_x = 0.0
+cybot_y = 0.0
+cybot_orientation = 90.0
+cybot_positions = [(0.0, 0.0)]
 
 # Scan data storage
 scan_angles = []
@@ -78,8 +85,25 @@ def connect_to_cybot():
     window.after(50, receive_cybot_data)
 
 
+def add_detected_object(x, y, width, object_type):
+    tolerance = 5
+    width_tolerance = 2  #### Adjust this based on testing the scans
+
+    for i, obj in enumerate(detected_objects):
+        old_x, old_y, old_width, old_type = obj
+
+        seperation = np.hypot(x-old_x, y-old_y)
+        width_diff = abs(width-old_width)
+
+        if (seperation < tolerance and object_type == old_type and width_diff < width_tolerance):
+            detected_objects[i] = (x, y, width, object_type)
+            return
+    detected_objects.append((x, y, width, object_type))
+
+
 def receive_cybot_data():
     global receive_buffer, cybot_socket, receiving_scan, target_position
+    global cybot_x, cybot_y, cybot_orientation
 
     try:
         data = cybot_socket.recv(4096)
@@ -113,6 +137,15 @@ def receive_cybot_data():
         if receiving_scan and not scan_angles and line.startswith("h"):
             line = line[1:].strip()
 
+        if not line:
+            continue
+
+        # Begin object detection
+        if line == "STARTSCAN":
+            receiving_scan = True
+            target_position = None
+            continue
+
         # Check if the scan is finished
         if line == "END" and receiving_scan:
             receiving_scan = False
@@ -125,16 +158,36 @@ def receive_cybot_data():
             if "," in line:
                 fields = line.split(",")
 
-                if len(fields) == 3 and receiving_scan:
-                    x, y, width = map(float, fields)
-                    detected_objects.append((x, y, width))
+                if len(fields) == 4:
+                    x, y, width = map(float, fields[:3])
+                    object_type = fields[3].strip()
 
-                elif len(fields) == 2:
-                    x_move, y_move = map(float, fields)
-                    target_position = (x_move, y_move)
+                    if not np.isfinite([x,y,width]).all():
+                        continue
+                    
+                    add_detected_object(x, y, width, object_type)
 
                     if not receiving_scan:
                         plot_detected_objects()
+
+                elif len(fields) == 3:
+                    orientation, x, y, =map(float, fields)
+
+                    cybot_x = x
+                    cybot_y = y
+                    cybot_orientation = orientation % 360
+                    
+                    if cybot_positions[-1] != (cybot_x, cybot_y):
+                        cybot_positions.append((cybot_x, cybot_y))
+                    
+                    plot_detected_objects()
+                
+                elif len(fields) == 2:
+                    x_move, y_move = map(float, fields)
+
+                    target_position = (x_move, y_move)
+
+                    plot_detected_objects()
 
             # Receive scan angles and distances
             else:
@@ -143,10 +196,9 @@ def receive_cybot_data():
                 distance = float(distance)
 
                 # Detect the beginning of an automatic scan
-                if angle == 0 and not receiving_scan:
+                if angle == 0:
                     scan_angles.clear()
                     scan_distances.clear()
-                    detected_objects.clear()
                     target_position = None
                     receiving_scan = True
 
@@ -183,17 +235,15 @@ def begin_auto_mode():
 
 # Read the data sent from the cybot
 def send_scan():
-    global receiving_scan, receive_buffer, target_position
+    global receiving_scan, target_position
 
     if receiving_scan or not send_command("h"):
         return
 
     scan_angles.clear()
     scan_distances.clear()
-    detected_objects.clear()
 
     target_position = None
-    receive_buffer = ""
     receiving_scan = True
 
     txt_out.insert(tk.END, "Scanning...\n")
@@ -230,27 +280,36 @@ def plot_detected_objects():
     cartesian_ax.set_title("Detected Objects")
     cartesian_ax.set_xlabel("X (cm)")
     cartesian_ax.set_ylabel("Y (cm)")
-    cartesian_ax.set_xlim(-50,50)
-    cartesian_ax.set_ylim(-5,100)
-    cartesian_ax.set_aspect("auto", adjustable="box")
-    cartesian_ax.xaxis.set_major_locator(MultipleLocator(10))
-    cartesian_ax.yaxis.set_major_locator(MultipleLocator(10))
+    #cartesian_ax.set_xlim(-50,50)
+    #cartesian_ax.set_ylim(-5,100)
+    cartesian_ax.set_aspect("equal", adjustable="box")
+    cartesian_ax.xaxis.set_major_locator(MultipleLocator(25))
+    cartesian_ax.yaxis.set_major_locator(MultipleLocator(25))
     cartesian_ax.grid(True)
 
-    # Plot the CyBot at the origin
-    cartesian_ax.scatter(0, 0, color="red", marker="^", label="CyBot")
+    # Plot the CyBot
+    if cybot_positions:
+        path_x, path_y = zip(*cybot_positions)
+
+        cartesian_ax.plot(path_x, path_y, color="red", linestyle="--", linewidth=1.5, label="Cybot Path")
 
 
+    ###### Change Radius to actual cybot radius
+    cybot_circle = Circle((cybot_x, cybot_y), radius=, color="red", alpha=0.6, label="Cybot")
+    cartesian_ax.add_patch(cybot_circle)
+
+    # Display cybot orientation
+    theta = np.radians(cybot_orientation)
+    cartesian_ax.arrow(cybot_x, cybot_y, 25*np.cos(theta), 25*np.sin(theta), head_width=5, head_length=5, color="red", length_includes_head=True)
 
     if detected_objects:
-        x_values, y_values, widths = zip(*detected_objects)
         
 
-        for x, y, width in detected_objects:
+        for x, y, width, object_type in detected_objects:
+            color = object_colors.get(object_type, "orange") # sets default object color to orange for testing, we realistically should only see gray and blue since gray is for any other object that not a shelf
             object_circle = Circle((x,y), radius=width/2, color="blue", alpha=0.6)
             cartesian_ax.add_patch(object_circle)
-            cartesian_ax.set_aspect("equal")
-            cartesian_ax.annotate(f"{width:.1f} cm wide", (x, y), xytext=(5, 5), textcoords="offset points")
+            cartesian_ax.annotate(f"{object_type}\n{width:.1f} cm wide", (x, y), xytext=(5, 5), textcoords="offset points")
 
     else:
         cartesian_ax.text(0.5, 0.5, "No objects detected", transform=cartesian_ax.transAxes, ha="center")
@@ -258,8 +317,10 @@ def plot_detected_objects():
     # Plot where the CyBot will go
     if target_position is not None:
         x_move, y_move = target_position
-        cartesian_ax.scatter(x_move, y_move, color="green", marker=".", label="Go To")
+        cartesian_ax.scatter(x_move, y_move, color="green", marker="x", label="Go To")
+        cartesian_ax.plot([cybot_x, x_move], [cybot_y, y_move], color="green", linstyle=":")
 
+    cartesian_ax.autoscale_view()
     cartesian_ax.margins(0.15)
     cartesian_ax.legend()
     cartesian_canvas.draw_idle()
