@@ -2,7 +2,9 @@
 #define GEOMETRY_H_
 #endif /* GEOMETRY_H_ */
 #pragma once
-
+/*
+ * Represent any point, like center of the roomba or pillar of a shelf. It is relative to (0, 0) of the roomba.
+ */
 typedef struct {
     float x;
     float y;
@@ -15,9 +17,14 @@ typedef struct {
     Point differentials;
 } Line;
 
+/*
+ * Keeps track of the roomba's position during entire program execution.
+ */
 typedef struct {
+    float heading_deg;     // Compas direction. If I pick up the cybot, preserving its orientation, and
+                            // place it at (0, 0), heading_deg will show orientation relative to initial 90 deg.
+    float heading_rad;     // Having this saves us computations during movement in robotPose_update
     Point pos;
-    float angle;
 } State;
 
 void updateLine(Line* line);

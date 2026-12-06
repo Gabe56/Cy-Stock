@@ -11,6 +11,16 @@
 #include "button.h"
 #include <math.h>
 
+//bot 08
+int servo_180 = 36983;
+int servo_135 = 29892;
+int servo_90 = 22801;
+int servo_45 = 15710;
+int servo_0 = 8619;
+
+#define servo_calibration 152.5777777778
+
+
 // for bot 24 (cursed)
 // 180 degrees: TBMATCHR = 73500
 // 135 degrees: TBMATCHR = around 83000
@@ -32,9 +42,8 @@
 //int servo_0 = 35000;
 
 // bot 3
-#define servo_starting_pos 7400 // 0 degrees
 //#define servo_calibration 152.97222222 // 35000 - 7465 / 180
-#define servo_calibration 152.127777778 // 34848 - 7465 / 180
+//#define servo_calibration 152.127777778 // 34848 - 7465 / 180
 
 
 //int servo_180 = 7400;
@@ -43,11 +52,11 @@
 //int servo_45 = 28500;
 //int servo_0 = 34848;
 
-int servo_180 = 34848;
-int servo_135 = 27986;
-int servo_90 = 21016;
-int servo_45 = 14262;
-int servo_0 = 7400;
+//int servo_180 = 34848;
+//int servo_135 = 27986;
+//int servo_90 = 21016;
+//int servo_45 = 14262;
+//int servo_0 = 7400;
 
 
 //
@@ -84,7 +93,7 @@ void servo_init() {
     TIMER1_CTL_R |= 0x4000; // inversion
     TIMER1_TBPR_R = 0x02; // set pre-scalar
     TIMER1_TBILR_R = 0x7100; // set starting point, 10ms = 0.01s, 160,000 ticks
-    TIMER1_TBMATCHR_R = servo_starting_pos; //high for 1ms = 0.001s
+    TIMER1_TBMATCHR_R = servo_0; //high for 1ms = 0.001s
     TIMER1_CTL_R |= 0x100; //renable 1b
 }
 

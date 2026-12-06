@@ -19,22 +19,23 @@
 #include <stdlib.h>
 #include <math.h>
 
-#define threshold 25.0
-#define throw_out_thresh 5
+#define threshold 15.0
+#define throw_out_thresh 7
 #define clean_thresh 0.0
 #define average_times 3.0
 #define outlier_removal 15.0
-#define gradual_threshold 300.0
+#define gradual_threshold 30000.0
 
-#define EDGE_THRESHOLD 7.5
+#define EDGE_THRESHOLD 14
 #define other_threshold 30.0
-#define PING_RANGE 300.0
-#define IR_RANGE 200.0
 #define FULL_THRESHOLD 10.0
-#define SHELF_WIDTH_THRESHOLD 20.0
+#define SHELF_WIDTH_THRESHOLD 50.0
 
 #define SCAN_RESOLUTION 1
-#define IR_MAX_VALID 75.0
+#define IR_MAX_VALID 100
+
+#define MAX_DIST_TOLERANCE 15
+#define MAX_OBJECT_SIZE 30
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
@@ -54,15 +55,49 @@ void scanning_init(State* state_pointer) {
     servo_init();
 }
 
-void object_classify_edges(Object* obj, Object objs[], int* len) {
-    if(obj->linear_width < throw_out_thresh) {
-        return;
+
+char* type_as_string(ObjectType type) {
+    switch(type) {
+        case EDGE:
+            return "EDGE";
+            break;
+        default:
+            return "OTHER";
+            break;
     }
+}
+
+char* fullness_as_string(FullState full_state) {
+    switch(full_state) {
+        case EMPTY:
+            return "EMPTY";
+            break;
+        case FULL:
+            return "FULL";
+            break;
+        case HALF:
+            return "HALF";
+            break;
+        default:
+            return "OTHER";
+            break;
+    }
+}
+// send to gui
+void send_object(Object* obj) {
+    char* type_string = type_as_string(obj->type);
+    sprintf(str, "%.1f,%.1f,%.1f,%s", obj->pos.x, obj->pos.y, obj->linear_width, type_string);
+    uart_send_str(str);
+}
+
+
+void object_classify_edges(Object* obj, Object objs[], int* len) {
     if(*len >= MAX_OBJECTS) {
         return;
     }
     if(obj->linear_width < EDGE_THRESHOLD) {
         obj->type = EDGE;
+
     } else {
         obj->type = UNKNOWN_TYPE;
     }
@@ -123,6 +158,10 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
     float radial_middle = middle_angle * (M_PI / 180.0);
+
+    if(linear_width < throw_out_thresh || angular_width < 5 || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+        return i;
+    }
     Object obj = {};
     Point pos = point_from_polar(distance + linear_width / 2, radial_middle);
     pos_transform(&pos, state);
@@ -132,8 +171,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 
     object_classify_edges(&obj, objs, len);
 
-    sprintf(str, "object width: %.1f, x: %.1f, y: %.1f, rw: %d, ang: %d, dist: %.1f", obj.linear_width, obj.pos.x, obj.pos.y, angular_width, middle_angle, distance);
-    uart_send_str(str);
+    send_object(&obj);
     return i;
 }
 
@@ -180,7 +218,6 @@ void scanning_median_filter(float data[], int length, int window_length) {
     }
     scanning_arrcopy(return_data, data, 0, length); // copy the filtered data back to the original array
 }
-
 void scanning_raw_scan() {
     timer_waitMillis(1000);
     lcd_printf("scanning...");
@@ -199,6 +236,7 @@ void scanning_clean_scan() {
 }
 
 void scanning_parse_objects(Object objs[], int* len) {
+    uart_scan_start();
     int i = 0;
    while(i < (180 / SCAN_RESOLUTION)) {
        // detect edge
@@ -213,22 +251,25 @@ void scanning_parse_objects(Object objs[], int* len) {
            i++;
        }
    }
+   uart_end();
    servo_move(0);
 }
 
-FullState scanning_height_scan(int angle) {
+FullState scanning_height_scan(int angle, Shelf* shelf) {
     servo_move(angle);
-    timer_waitMillis(250);
+    timer_waitMillis(1000);
     float ping_distance = ping_send();
     float ir_distance = ir_read();
 
-    if(ping_distance > PING_RANGE || ir_distance > IR_RANGE) {
+    Line distance_line = line_from_points(shelf->pos, shelf->robot_target_pos);
+    float max_distance = distance_line.distance + MAX_DIST_TOLERANCE;
+    if(ping_distance > max_distance) {
         return EMPTY;
-    } else if(fabs(ping_distance - ir_distance) < FULL_THRESHOLD) {
-        return FULL;
-    } else {
-        return HALF;
     }
+    if(ir_distance <= max_distance) {
+        return FULL;
+    }
+    return HALF;
 }
 
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
@@ -248,6 +289,8 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
         int k;
         for(k = j + 1; k < pole_count; k++) {
             Line line = line_from_points(poles[j].pos, poles[k].pos); // create line to calculate distance and bisector
+            sprintf(str, "edge distances: %.1f", line.distance);
+            uart_send_str(str);
             if(line.distance < SHELF_WIDTH_THRESHOLD) {
                 Line bisector = perpendicular_bisector(&line, line.distance / 2.0); // calc needed pos
                 Line bisector_neg = perpendicular_bisector(&line, -line.distance / 2.0); // calc needed pos
@@ -259,13 +302,19 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
 
                 shelf.pos = target_line->point1;
                 shelf.robot_target_pos = target_line->point2;
-                shelf.state = UNKNOWN;
+                sprintf(str, "shelf width: %.1f", line.distance);
+                uart_send_str(str);
+
+                uart_send_point(&shelf.robot_target_pos);
+
+                shelf.full_state = UNKNOWN;
+
                 return shelf;
             }
         }
     }
     shelf.pos = (Point){0, 0};
     shelf.robot_target_pos = (Point){0, 0};
-    shelf.state = NONE;
+    shelf.full_state = NONE;
     return shelf;
 }
