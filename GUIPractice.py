@@ -1,42 +1,47 @@
 import tkinter as tk
-import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
+from matplotlib.ticker import MultipleLocator
+from matplotlib.patches import Circle
 import socket
+
 
 # cybot connection variables
 CYBOT_IP = "192.168.1.1"
 CYBOT_PORT = 288
 
-cybot_socket = None  # Global variable to hold the socket connection
-receive_buffer = "" # Global variable to hold the received data
+cybot_socket = None
+receive_buffer = ""
 
-# are we using single character reception? if so i need to remove the \n
-Toggle_Command = "t" # Change the command to match the CyBot's expected command
+detected_objects = []
+object_colors = {"EDGE":"blue", "OTHER":"black"}
 
-# current cybot position and orientation, initialized to zero
+cliff_detections = []
+cliff_colors = {"FR": "black", "FL": "black", "R": "black", "L": "black"}
+sensor = "RANDOM"
+cliff_sensor_positions = {"FR": (4, 15), "FL": (-4, 15), "R": (15, 8), "L": (-15, 8)}
+
 cybot_x = 0.0
-cybot_y = 0.0  
-cybot_theta = 0.0  
-
-detected_objects = []  # List to hold detected objects with their classifications
-cybot_positions = []  # List to hold the positions of the CyBot during scans
+cybot_y = 0.0
+cybot_orientation = 90.0
+cybot_positions = [(0.0, 0.0)]
 
 # Scan data storage
 scan_angles = []
 scan_distances = []
+receiving_scan = False
+target_position = None
+auto_mode = False
+mode_change_loading = False
 
-receiving_scan = False # Flag to indicate if scan data is currently being received
-receive_job = None  # Placeholder for the receive job, if needed for scheduling
 
 window = tk.Tk()
 window.title("Cy-Stock Control")
 window.geometry("1400x750")
 
 
-## Setup the GUI layout with three frames: left, center, and right
-# Configure the main window
+# Setup the GUI layout
 window.rowconfigure(0, weight=1)
 window.columnconfigure(0, weight=1)
 window.columnconfigure(1, weight=2)
@@ -54,10 +59,9 @@ center_frame.grid(row=0, column=1, sticky="nsew")
 right_frame = tk.Frame(window, padx=10, pady=10)
 right_frame.grid(row=0, column=2, sticky="nsew")
 
-
 # Config frame resizing
 left_frame.columnconfigure(0, weight=1)
-left_frame.rowconfigure(5, weight=1)
+left_frame.rowconfigure(9, weight=1)
 
 center_frame.columnconfigure(0, weight=1)
 center_frame.rowconfigure(1, weight=1)
@@ -66,363 +70,488 @@ right_frame.columnconfigure(0, weight=1)
 right_frame.rowconfigure(1, weight=1)
 
 
-
-
-
-
-
-# New scan data plotting function for polar coordinates. 
-# New will be able to seperate the scan data and position/orientation data
-### Connect the cybot to the GUI
+#Connect the cybot to the GUI
 def connect_to_cybot():
     global cybot_socket, receive_buffer
 
-    if cybot_socket is not None:
-        txt_out.insert(tk.END, "Already connected to CyBot\n\n")
+    try:
+        cybot_socket = socket.create_connection((CYBOT_IP, CYBOT_PORT), timeout=5)
+        cybot_socket.setblocking(False)
+    except OSError:
+        txt_out.insert(tk.END, "Connection failed\n")
         return
 
-    try:
-        cybot_socket = socket.create_connection((CYBOT_IP, CYBOT_PORT),timeout=5)
+    receive_buffer = ""
+    txt_out.insert(tk.END, "Connected to CyBot!\n\n")
 
-        cybot_socket.setblocking(False)
-        receive_buffer = ""
+    btn_connect.config(state=tk.DISABLED)
+    update_button_states()
 
-        txt_out.insert(tk.END, "Connected to CyBot!\n\n")
-        txt_out.insert(tk.END, "Ready to begin autonomous mode.\n\n")
-        txt_out.see(tk.END)
+    window.after(50, receive_cybot_data)
 
-        btn_connect.config(state=tk.DISABLED)
-        btn_auto.config(state=tk.NORMAL)
 
-        receive_cybot_data()
+def add_detected_object(x, y, width, object_type):
+    tolerance = 10
+    width_tolerance = 5  ############# Adjust this based on testing the scans
 
-    except OSError as e:
-        if cybot_socket is not None:
-            cybot_socket.close()
+    for i, obj in enumerate(detected_objects):
+        old_x, old_y, old_width, old_type = obj
 
-        cybot_socket = None
+        seperation = np.hypot(x-old_x, y-old_y)
+        width_diff = abs(width-old_width)
 
-        btn_connect.config(state=tk.NORMAL)
-        btn_auto.config(state=tk.DISABLED)
+        if (seperation < tolerance and object_type == old_type and width_diff < width_tolerance):
+            detected_objects[i] = (x, y, width, object_type)
+            return
+    detected_objects.append((x, y, width, object_type))
 
-        txt_out.insert(tk.END, f"Connection failed: {e}\n\n")
-        txt_out.see(tk.END)
+
+def add_cliff_detection(x,y,sensor):
+    tolerance = 3
+
+    for old_x, old_y, old_sensor in cliff_detections:
+        seperation = np.hypot(x-old_x, y-old_y)
+
+        if seperation < tolerance:
+            return
+
+    cliff_detections.append((x,y,sensor))
+    
 
 
 def receive_cybot_data():
-    global receive_buffer, cybot_socket
-
-    if cybot_socket is None:
-        return
+    global receive_buffer, cybot_socket, receiving_scan, target_position
+    global cybot_x, cybot_y, cybot_orientation
+    global auto_mode, mode_change_loading
 
     try:
-        data = cybot_socket.recv(4096) # receive up to 4096 bytes of data from the CyBot
-
+        data = cybot_socket.recv(4096)
         if not data:
-            txt_out.insert(tk.END, "CyBot Disconnected\n\n")
-            return
-
-        receive_buffer += data.decode("utf-8") # convert bytes to string and append to buffer
+            raise ConnectionError()
 
     except BlockingIOError:
-        pass
-window.after(50, receive_cybot_data) 
+        window.after(50, receive_cybot_data)
+        return
 
+    except OSError:
+        cybot_socket.close()
+        cybot_socket = None
+        receiving_scan = False
+        auto_mode = False
+        mode_change_loading = False
+        btn_connect.config(state=tk.NORMAL)
+        update_button_states()
+        txt_out.insert(tk.END, "CyBot disconnected\n")
+        return
+
+    text = data.decode("ascii", errors="replace")
+    receive_buffer += text
+    txt_out.insert(tk.END, text)
+
+    map_updated = False
+
+    # Separate received data into lines
+    while "\n" in receive_buffer:
+        line, receive_buffer = receive_buffer.split("\n", 1)
+        line = line.strip()
+
+        # Remove echoed scan command
+        if line and line[0] in "hwasdrt":
+            line = line[1:].strip()
+
+        if not line:
+            continue
+
+
+        if line == "AUTO_ON": ####### currently uses these variable, will need to match or change them in c code
+            auto_mode = True
+            mode_change_loading = False
+            update_button_states()
+            txt_out.insert(tk.END, "Autonomous mode enabled\n")
+            continue
+
+        if line == "AUTO_OFF":
+            auto_mode = False
+            receiving_scan = False
+            mode_change_loading = False
+            update_button_states()
+            txt_out.insert(tk.END, "Manual mode enabled\n")
+            continue
+
+
+        # cliff sensor data
+        if line.startswith("BLACK,"):
+            fields = line.split(",")
+            sensor = fields[1].strip().upper()
+
+            if sensor in cliff_sensor_positions:
+                x, y = get_cliff_sensor_position(sensor)
+                add_cliff_detection(x, y, sensor)
+
+                txt_out.insert(tk.END, f"Cliff detected: {sensor} at ({x:.1f}, {y:.1f})\n")
+                map_updated = True
+
+            continue
+
+        # Begin object detection
+        if line == "STARTSCAN":
+            scan_angles.clear()
+            scan_distances.clear()
+            receiving_scan = True
+            target_position = None
+            update_button_states()
+            map_updated = True
+            continue
+
+        # Check if the scan is finished
+        if line == "END" and receiving_scan:
+            receiving_scan = False
+            update_button_states()
+            read_and_plot_scan_data()
+            plot_detected_objects()
+            continue
+
+        try:
+            # Receive object and movement coordinates
+            if "," in line:
+                fields = line.split(",")
+
+                if len(fields) == 4:
+                    x, y, width = map(float, fields[:3])
+                    object_type = fields[3].strip()
+
+                    if not np.isfinite([x,y,width]).all():
+                        continue
+                    
+                    add_detected_object(x, y, width, object_type)
+
+                    if not receiving_scan:
+                        plot_detected_objects()
+
+                elif len(fields) == 3:
+                    orientation, x, y, =map(float, fields)
+
+                    if not np.isfinite([orientation, x, y]).all():
+                        continue
+
+                    cybot_x = x
+                    cybot_y = y
+                    cybot_orientation = orientation % 360
+                    
+                    if cybot_positions[-1] != (cybot_x, cybot_y):
+                        cybot_positions.append((cybot_x, cybot_y))
+                    
+                    map_updated = True
+                
+                elif len(fields) == 2:
+                    x_move, y_move = map(float, fields)
+
+                    if not np.isfinite([x_move, y_move]).all():
+                        continue
+
+                    target_position = (x_move, y_move)
+
+                    plot_detected_objects()
+
+            # Receive scan angles and distances
+            else:
+                angle, distance = line.split()
+                angle = int(angle)
+                distance = float(distance)
+
+                # Detect the beginning of an automatic scan
+                if angle == 0:
+                    scan_angles.clear()
+                    scan_distances.clear()
+                    target_position = None
+                    receiving_scan = True
+                    update_button_states()
+
+                if receiving_scan:
+                    scan_angles.append(angle)
+                    scan_distances.append(distance)
+
+                    if angle == 180:
+                        read_and_plot_scan_data()
+
+        except ValueError:
+            continue
+    if map_updated:
+        plot_detected_objects()
+
+    txt_out.see(tk.END)
+    window.after(50, receive_cybot_data)
+
+def get_cliff_sensor_position(sensor):
+    local_x, local_y = cliff_sensor_positions[sensor] # Get sensor's local position relative to robot center
+
+    theta = np.radians(cybot_orientation) # Convert robot orientation to radians
+
+    # turn local sensor location to field location
+    field_x = cybot_x + local_x * np.sin(theta) + local_y * np.cos(theta)
+    field_y = cybot_y - local_x * np.cos(theta) + local_y * np.sin(theta)
+
+    return field_x, field_y
 
 def send_command(command):
     if cybot_socket is None:
-        txt_out.insert(tk.END, "Not connected to CyBot\n\n")
         return False
 
     try:
-        cybot_socket.sendall(command.encode("utf-8"))
-
-        txt_out.insert(tk.END, f"Command sent: {command}\n\n")
-        txt_out.see(tk.END)
+        cybot_socket.sendall(command.encode("ascii"))
         return True
-
-    except OSError as e:
-        txt_out.insert(tk.END, f"Error sending command: {e}\n\n")
+    except OSError:
+        txt_out.insert(tk.END, "Send failed\n")
         return False
 
-### this function was the suggested and may not be correct for our implementation
-def begin_auto_mode():
-    global receiving_scan
+
+def update_button_states():
 
     if cybot_socket is None:
-        txt_out.insert(tk.END, "Not connected to CyBot\n\n")
+        manual_state = tk.DISABLED
+        auto_state = tk.DISABLED
+        scan_state = tk.DISABLED
+        reset_state = tk.NORMAL
+
+    elif mode_change_loading:
+        manual_state = tk.DISABLED
+        auto_state = tk.DISABLED
+        scan_state = tk.DISABLED
+        reset_state = tk.DISABLED
+
+    elif auto_mode:
+        manual_state = tk.DISABLED
+        auto_state = tk.NORMAL
+        scan_state = tk.DISABLED
+        reset_state = tk.DISABLED
+
+    elif receiving_scan:
+        manual_state = tk.DISABLED
+        auto_state = tk.DISABLED
+        scan_state = tk.DISABLED
+        reset_state = tk.DISABLED
+
+    else:
+        manual_state = tk.NORMAL
+        auto_state = tk.NORMAL
+        scan_state = tk.NORMAL
+        reset_state = tk.NORMAL
+
+    btn_forward.config(state=manual_state)
+    btn_backward.config(state=manual_state)
+    btn_turn_left.config(state=manual_state)
+    btn_turn_right.config(state=manual_state)
+
+    btn_auto.config(state=auto_state)
+    btn_plot.config(state=scan_state)
+    btn_reset.config(state=reset_state)
+
+    if mode_change_loading:
+        btn_auto.config(text="Switching Modes...")
+    elif auto_mode:
+        btn_auto.config(text="Stop Auto Mode")
+    else:
+        btn_auto.config(text="Start Auto Mode")
+
+
+#Autonomous mode
+def toggle_auto_mode():
+    global mode_change_loading
+
+    if cybot_socket is None or mode_change_loading:
+        return
+    if receiving_scan and not auto_mode:
         return
 
-    if not send_command(Toggle_Command):
+    if send_command("t\n"):
+        mode_change_loading = True
+        if auto_mode:
+            txt_out.insert(tk.END, "Stop Auto Mode Requested\n")
+        else:
+            txt_out.insert(tk.END, "Start Auto Mode Requested\n")
+        update_button_states()
+
+    txt_out.see(tk.END)
+
+# Read the data sent from the cybot
+def send_scan():
+    global receiving_scan, target_position
+
+    if auto_mode or mode_change_loading or receiving_scan or not send_command("h"):
         return
 
+    scan_angles.clear()
+    scan_distances.clear()
+    target_position = None
     receiving_scan = True
-    txt_out.insert(tk.END, "Autonomous mode started. Receiving scan data...\n\n")
+    update_button_states()
+    txt_out.insert(tk.END, "Scanning...\n")
+
+
+# Scan data 
+def read_and_plot_scan_data():
+    ax.clear()
+    ax.set_thetamin(0)
+    ax.set_thetamax(180)
+    ax.scatter(np.radians(scan_angles), scan_distances, s=12)
+    ax.set_title("CyBot Scan (distance in cm)")
+    ax.grid(True)
+    canvas.draw_idle()
+
+
+def zoom_polar_plot(event):
+    if event.inaxes != ax:
+        return
+
+    if event.button == "up":
+        scale_factor = 0.8
+    elif event.button == "down":
+        scale_factor = 1.25
+    else:
+        return
+
+    ax.set_rmax(ax.get_rmax() * scale_factor)
+    canvas.draw_idle()
+
+# Plot objects detected 
+def plot_detected_objects():
+    cartesian_ax.clear()
+    cartesian_ax.set_title("Detected Objects")
+    cartesian_ax.set_xlabel("X (cm)")
+    cartesian_ax.set_ylabel("Y (cm)")
+    #cartesian_ax.set_xlim(-50,50)
+    #cartesian_ax.set_ylim(-5,100)
+    cartesian_ax.set_aspect("equal", adjustable="box")
+    cartesian_ax.xaxis.set_major_locator(MultipleLocator(25))
+    cartesian_ax.yaxis.set_major_locator(MultipleLocator(25))
+    cartesian_ax.grid(True)
+
+    # Plot the CyBot
+    if cybot_positions:
+        path_x, path_y = zip(*cybot_positions)
+
+        cartesian_ax.plot(path_x, path_y, color="red", linestyle="--", linewidth=1.5, label="Cybot Path", zorder=3)
+
+
+    ###### Change Radius to actual cybot radius
+    cybot_circle = Circle((cybot_x, cybot_y), radius=17, color="red", alpha=0.6, label="Cybot", zorder=2)
+    cartesian_ax.add_patch(cybot_circle)
+
+    # Display cybot orientation
+    theta = np.radians(cybot_orientation)
+    cartesian_ax.arrow(cybot_x, cybot_y, 25*np.cos(theta), 25*np.sin(theta), head_width=5, head_length=5, color="red", length_includes_head=True, zorder=4)
+
+    if detected_objects:
+        
+
+        for x, y, width, object_type in detected_objects:
+            color = object_colors.get(object_type, "black")
+            object_circle = Circle((x,y), radius=width/2, color=color, alpha=0.6, zorder=1)
+            cartesian_ax.add_patch(object_circle)
+            cartesian_ax.annotate(f"{object_type}\n{width:.1f} cm wide", (x, y), xytext=(5, 5), textcoords="offset points", zorder=6)
+
+    else:
+        cartesian_ax.text(0.5, 0.5, "No objects detected", transform=cartesian_ax.transAxes, ha="center")
+
+    # Plot cliff sensor detections
+    for i, (x, y, sensor) in enumerate(cliff_detections):
+        cartesian_ax.scatter(x, y,color="black",marker="X",s=100, zorder=5, label="Cliff detected" if i == 0 else None)
+        cartesian_ax.annotate(sensor,(x, y),xytext=(5, 5),textcoords="offset points",fontsize=8, zorder=7)
+
+    # Plot where the CyBot will go
+    if target_position is not None:
+        x_move, y_move = target_position
+        cartesian_ax.scatter(x_move, y_move, color="green", marker="x", label="Go To", zorder=3)
+        cartesian_ax.plot([cybot_x, x_move], [cybot_y, y_move], color="green", linestyle=":", linewidth=2.5, zorder=3)
+
+    cartesian_ax.autoscale_view()
+    cartesian_ax.margins(0.15)
+    cartesian_ax.legend()
+    cartesian_canvas.draw_idle()
+
+
+def reset_gui_field():
+    global cybot_x, cybot_y, cybot_orientation
+    global target_position, receiving_scan
+
+    if auto_mode or mode_change_loading or receiving_scan:
+        return
+    
+#    if cybot_socket is not None:
+#        send_command("r\n")
+    detected_objects.clear()
+    cliff_detections.clear()
+
+    cybot_x = 0
+    cybot_y = 0
+    cybot_orientation = 90
+
+    cybot_positions.clear()
+    cybot_positions.append((0,0))
+
+    scan_angles.clear()
+    scan_distances.clear()
+
+    target_position = None
+    receiving_scan = False
+
+    plot_detected_objects()
+    read_and_plot_scan_data()
+    txt_out.insert(tk.END, "Test Field Reset\n")
     txt_out.see(tk.END)
 
 
 
 
 
-###### change this to read the data sent from the cybot, not the mock files
-def read_and_plot_scan_data():
-    filename = "mock_data.txt"
-
-    angles = []
-    distances = []
-
-    # Opens and reads the file, skip the header
-    with open(filename, "r") as file:
-        next(file)
-
-        # Separate angle and distance
-        CyBot_X, CyBot_Y, Orientation = map(float, next(file).strip().split(","))
-        next(file)  # Skips the blank line
-        next(file)  # Skip the header line for scan data
-        # this part applies specifically to the format of my mock data file, will likely change
-        for line in file:
-            if not line.strip():  # Skip empty lines
-                continue
-            angle, distance = map(float, line.strip().split(","))
-
-            angles.append(angle)
-            distances.append(distance)
 
 
-    # Determine minimum and maximum scan angles
-    min_angle = min(angles)
-    max_angle = max(angles)
-
-    # Convert degrees to radians
-    angles = np.radians(angles)
-
-    ax.clear()
-    ax.set_thetamin(min_angle)
-    ax.set_thetamax(max_angle)
-    ax.plot(angles, distances, marker="o")
-    ax.set_title("CyBot Distance Measurements")
-    ax.grid(True)
-
-    canvas.draw()
-
-
-'''
-KEEP THIS FUNCTION
-'''
-def zoom_polar_plot(event):
-    if event.inaxes != ax:
-        return
-    current_limit = ax.get_rmax()
-    if event.button == 'up':
-        scale_factor = 0.8  # Zoom in
-    elif event.button == 'down':
-        scale_factor = 1.25  # Zoom out
-    else:
-        return
-    ax.set_rmax(current_limit * scale_factor)
-    canvas.draw_idle()
-
-
-'''
-# OLD scan data plotting function, polar coordinates
-def plot_data():
-
-    filename = "mock_data.txt"
-
-    angles = []
-    distances = []
-
-    # Opens and reads the file, skip the header
-    with open(filename, "r") as file:
-        next(file)
-
-        # Separate angle and distance
-        for line in file:
-            angle, distance, cybot_x, cybot_y, orientation = line.replace(",", " ").split(" ")
-            angles.append(float(angle))
-            distances.append(float(distance))
-
-    # Determine minimum and maximum scan angles
-    min_angle = min(angles)
-    max_angle = max(angles)
-
-    # Convert degrees to radians
-    angles = np.radians(angles)
-
-    ax.clear()
-    ax.set_thetamin(min_angle)
-    ax.set_thetamax(max_angle)
-    ax.plot(angles, distances, marker="o")
-    ax.set_title("CyBot Distance Measurements")
-    ax.grid(True)
-
-    canvas.draw()
-'''
-
-#convert polar coordinates to cartesian coordinates
-'''
-def convert_to_cartesian(angles, distances, cybot_x, cybot_y, cybot_theta):
-
-    x_coords = []
-    y_coords = []
-    orientation = cybot_theta
-
-    for angle, distance in zip(angles, distances):
-
-        total_angle = np.radians(orientation + angle - 90)
-
-        x = cybot_x + distance * np.cos(total_angle)
-        y = cybot_y + distance * np.sin(total_angle)
-
-        x_coords.append(x)
-        y_coords.append(y)
-
-    return x_coords, y_coords
-'''
-
-### create a cartesian mapping function
-# figure out how to plot the objects on a cartesian map
-    # signify the cybot position with a triangle
-    # signify the scan points with dots
-    # make the map based on muliple scans, so the cybot can move around and map the area
-    # Can we make specific objects based on the widths of the objects detected?
-        # Objects: Tall & Wide, Short, Tall & Thin, Hole, Out of Bounds
-    
-'''
-Detect and Avoid Object Classification:
-    Short, detected by bump
-    Tall & Thin, detected by ping and IR
-    Tall & Wide, detected by ping and IR
-    Hole, detected by cliff
-    Out of bounds, detected by cliff 
-
-Detect Shelf and Classify Inventory
-    A shelf exists
-        Empty, nothing on ping and IR 
-        Low, ping senses but IR doesn't 
-        Full, Both pping and IR 
-'''
-
-
-# Next goal, take a string of coordinates and object classification and plot them on the map, the existing code will change a lot. 
-# parse the string of coordinates and object classification, then plot them on the map with different colors and shapes based on the classification.
-# how do we define the edges of the field? when plotting the cartesian coordinates. The cliff will identify an edge at one point but not the full scope 
-
-
-def plot_cartesian():
-
-    filenames = ["mock_data.txt", "mock_data1.txt", "mock_data2.txt"]
-
-    x_coords = []
-    y_coords = []
-    cybot_positions = []
-
-    for filename in filenames:
-        with open(filename, "r") as file:
-            next(file)
-
-            cybot_x, cybot_y, orientation = map(float, next(file).strip().split(","))
-            cybot_positions.append((cybot_x, cybot_y))
-            next(file)  # Skips the blank line
-            next(file)  # Skip the header line for scan data
-
-            for line in file:
-                if not line.strip():  # Skip empty lines
-                    continue
-
-                angle, distance = line.replace(",", " ").split(" ")
-
-                if float(distance) >= 2.5:
-                    continue
-
-                # Convert scan angle and CyBot orientation into radians
-                total_angle = np.radians(float(orientation) + float(angle) - 90)
-
-                # Calculate the global Cartesian coordinates
-                object_x = float(cybot_x) + float(distance) * np.cos(total_angle)
-                object_y = float(cybot_y) + float(distance) * np.sin(total_angle)
-
-                # Store each calculated coordinate
-                x_coords.append(object_x)
-                y_coords.append(object_y)
-
-
-    cartesian_ax.clear()
-    cartesian_ax.scatter(x_coords, y_coords, color="blue", s=15, label="Scan Points")
-
-    # Plot the scan points and the CyBot positions
-    for i, position in enumerate(cybot_positions):
-        cartesian_ax.scatter(position[0], position[1], color="red", marker="^", s=100, label=f"CyBot Scan {i+1}")
-
-    cartesian_ax.set_title("Cy-Stock Test Field Map")
-    cartesian_ax.set_xlabel("X Position (m)")
-    cartesian_ax.set_ylabel("Y Position (m)")
-    cartesian_ax.set_aspect("equal", adjustable="box")
-    cartesian_ax.grid(True)
-    cartesian_ax.legend()
-
-    cartesian_canvas.draw()
-
-'''
-    
-
-#Manual mode commands
-
-def lbl_value(description):
-    txt_out.insert(tk.END, f"{description}\n\n")
-
-
+# Manual mode commands
 def forward():
-    lbl_value("Moved Forward")
+    if not receiving_scan and not auto_mode and not mode_change_loading:
+        send_command("w\n")
 
 
 def turn_left():
-    lbl_value("Turned Left")
+    if not receiving_scan and not auto_mode and not mode_change_loading:
+        send_command("a\n")
 
 
 def backward():
-    lbl_value("Moved Backward")
+    if not receiving_scan and not auto_mode and not mode_change_loading:
+        send_command("s\n")
 
 
 def turn_right():
-    lbl_value("Turned Right")
+    if not receiving_scan and not auto_mode and not mode_change_loading:
+        send_command("d\n")
 
-### Split the GUI into three frames: left, center, and right
-# How should we organize the GUI layout to fit averything we need?
 
-'''
 # Left frame, command window, output window, and plot buttons
-##btn_plot = tk.Button(left_frame, text="Begin Autonomous Mode", command=begin_auto_mode)
-##btn_plot.grid(row=2, column=0, sticky="ew", pady=5)
-btn_connect = tk.Button(left_frame, text="Connect to CyBot", command=connect_to_cybot, state=tk.NORMAL)
-btn_connect.grid(row=1, column=0, sticky="ew", pady=5)
-
-btn_auto = tk.Button(left_frame, text="Begin Autonomous Mode", command=begin_auto_mode, state=tk.DISABLED)
-btn_auto.grid(row=2, column=0, sticky="ew", pady=5)
-
 lbl_txt_edit = tk.Label(left_frame, text="Command Window")
 lbl_txt_edit.grid(row=0, column=0, sticky="w", pady=5)
 
 txt_edit = tk.Text(left_frame, height=3, width=30)
 txt_edit.grid(row=1, column=0, sticky="ew", pady=5)
 
-# Plot Scan Data button
-btn_plot = tk.Button(left_frame, text="Plot Scan Data", command=read_and_plot_scan_data)
-btn_plot.grid(row=2, column=0, sticky="ew", pady=5)
+btn_connect = tk.Button(left_frame, text="Connect to CyBot", command=connect_to_cybot)
+btn_connect.grid(row=2, column=0, sticky="ew", pady=5)
 
+btn_auto = tk.Button(left_frame, text="Start Auto Mode", command=toggle_auto_mode, state=tk.DISABLED)
+btn_auto.grid(row=3, column=0, sticky="ew", pady=5)
 
-# Generate Cartesian Map button
-btn_cartesian = tk.Button(left_frame, text="Generate Test Field Map", command=plot_cartesian)
-btn_cartesian.grid(row=3, column=0, sticky="ew", pady=5)
+# Scan button
+btn_plot = tk.Button(left_frame, text="Scan", command=send_scan, state=tk.DISABLED)
+btn_plot.grid(row=4, column=0, sticky="ew", pady=5)
 
+btn_reset = tk.Button(left_frame, text="Reset Test Field", command=reset_gui_field)
+btn_reset.grid(row=5, column=0, sticky="ew", pady=5)
 
 lbl_txt_out = tk.Label(left_frame, text="Output Window")
-lbl_txt_out.grid(row=4, column=0, sticky="w", pady=5)
+lbl_txt_out.grid(row=8, column=0, sticky="w", pady=5)
 
 txt_out = tk.Text(left_frame, height=30, width=30)
-txt_out.grid(row=5, column=0, sticky="nsew", pady=5)
-
-
+txt_out.grid(row=9, column=0, sticky="nsew", pady=5)
 
 
 # Middle Frame, used for cartesian map
@@ -435,7 +564,7 @@ cartesian_ax = cartesian_fig.add_subplot(111)
 cartesian_canvas = FigureCanvasTkAgg(cartesian_fig, master=center_frame)
 cartesian_canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
 
-cartesian_canvas.draw()
+plot_detected_objects()
 
 
 # Right Frame, used for polar scan map
@@ -445,35 +574,33 @@ lbl_scan.grid(row=0, column=0, pady=5)
 fig = Figure(figsize=(4, 3), dpi=100)
 ax = fig.add_subplot(111, projection="polar")
 
-ax.set_title("CyBot Distance Measurements")
-ax.grid(True)
-
 canvas = FigureCanvasTkAgg(fig, master=right_frame)
 canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
-canvas.mpl_connect("scroll_event", zoom_polar_plot) 
+canvas.mpl_connect("scroll_event", zoom_polar_plot)
 
 toolbar_frame = tk.Frame(right_frame)
 toolbar_frame.grid(row=2, column=0, sticky="ew", padx=5, pady=5)
 toolbar = NavigationToolbar2Tk(canvas, toolbar_frame)
 toolbar.update()
 
-canvas.draw()
+read_and_plot_scan_data()
 
 
-### Manual Mode Buttons, backup for autonomous mode, not needed yet
+# Movement frame, used for manual movement
+movement_frame = tk.Frame(left_frame)
+movement_frame.grid(row=6, column=0, pady=5)
 
-# btn_forward = tk.Button(master=window, text="Forward", command=forward)
-# btn_forward.grid(row=0, column=8)
+btn_forward = tk.Button(movement_frame, text="Forward (10cm)", command=forward)
+btn_forward.grid(row=0, column=1)
 
-# btn_turn_left = tk.Button(master=window, text="Left", command=turn_left)
-# btn_turn_left.grid(row=1, column=7)
+btn_turn_left = tk.Button(movement_frame, text="Left (90)", command=turn_left)
+btn_turn_left.grid(row=1, column=0)
 
-# btn_backward = tk.Button(master=window, text="Backward", command=backward)
-# btn_backward.grid(row=1, column=8)
+btn_backward = tk.Button(movement_frame, text="Backward (-10cm)", command=backward)
+btn_backward.grid(row=1, column=1)
 
-# btn_turn_right = tk.Button(master=window, text="Right", command=turn_right)
-# btn_turn_right.grid(row=1, column=9)
+btn_turn_right = tk.Button(movement_frame, text="Right (90)", command=turn_right)
+btn_turn_right.grid(row=1, column=2)
 
-
-
+update_button_states()
 window.mainloop()
