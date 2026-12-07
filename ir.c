@@ -105,7 +105,9 @@ int ir_raw() {
     return median_data;
 }
 float ir_read() {
-    int median_data = ir_raw(); // get the median value
+    // ir_raw already returns the median of 8 hardware-averaged (64x) samples;
+    // spatial noise across the sweep is handled by the median filter in scanning.c
+    int median_data = ir_raw();
     float distance = A * exp(B * (float)median_data) + C;
     return distance; //return the converted distance
 }

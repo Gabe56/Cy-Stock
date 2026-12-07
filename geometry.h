@@ -2,6 +2,11 @@
 #define GEOMETRY_H_
 #endif /* GEOMETRY_H_ */
 #pragma once
+
+// Sensor mounting, measured on the robot (cm)
+#define SENSOR_FORWARD_OFFSET 13.0 // robot center -> servo pivot, straight ahead along the centerline
+#define SENSOR_PIVOT_OFFSET 1.0    // servo pivot -> IR/ping sensor face; rotates with the servo.
+                                   // Placeholder: measure on the bot (usually ~2-4 cm). 0 = no correction.
 /*
  * Represent any point, like center of the roomba or pillar of a shelf. It is relative to (0, 0) of the roomba.
  */
