@@ -18,15 +18,16 @@ int main() {
     int prev_fl = 0;
     int prev_r = 0;
     int prev_l = 0;
+    cliff_init(sensor_data);
     while(1) {
         char byte = uart_receive();
         //manual movement
         if(byte == 'w'){
-          moveForward(sensor_data, 10, 100, 0);
+          moveForward(sensor_data, 10, 100, 1);
           uart_send_robot_state(robot_state);
         }
         if(byte == 's'){
-          moveForward(sensor_data, -10, -100, 0);
+          moveForward(sensor_data, -10, -100, 1);
           uart_send_robot_state(robot_state);
         }
         if(byte == 'a'){
