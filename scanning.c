@@ -19,23 +19,32 @@
 #include <stdlib.h>
 #include <math.h>
 
-#define threshold 30.0
-#define throw_out_thresh 7
-#define clean_thresh 0.0
-#define average_times 3.0
-#define OUTLIER_REMOVAL 15.0
-#define gradual_threshold 10000.0
+/* ---------- Scanning and object detection ---------- */
 
-#define EDGE_THRESHOLD 14
-#define other_threshold 30.0
-#define FULL_THRESHOLD 10.0
-#define SHELF_WIDTH_THRESHOLD 50.0
+// sweep
+#define SCAN_RESOLUTION 1 // resolution of the scan in degrees; 1 deg is the max
+#define IR_MAX_VALID 80      // max valid distance from ir, anything farther is discarded
+#define PING_MAX_VALID (IR_MAX_VALID + PING_IR_TOLERANCE) // max valid distance from ping, anything farther is discarded
 
-#define SCAN_RESOLUTION 1
-#define IR_MAX_VALID 250
+// edge finding
+#define OBJECT_EDGE_THRESHOLD 15.0       // IR jump (cm) that marks the start/end of an object
 
-#define MAX_DIST_TOLERANCE 15
-#define MAX_OBJECT_SIZE 30
+// distance measurement
+#define PING_SAMPLES 3
+#define PING_IR_TOLERANCE 10.0 // tolerance for disagreement between ping and ir readings (cm)
+
+// width measurement and filtering
+// Extra degrees the IR beam adds to an object's apparent width. Calibrate by scanning
+// a pole of known width at 30/50/70 cm; set to (measured deg - true deg). 0 = no correction.
+#define IR_BEAM_OFFSET_DEG 0
+#define MIN_OBJECT_SIZE 7   // objects narrower than this (cm) are discarded
+#define MAX_OBJECT_SIZE 30   // objects wider than this (cm) are discarded
+
+/* ---------- Classification and shelf ---------- */
+
+#define SHELF_EDGE_THRESHOLD 14         // objects narrower than this (cm) are shelf edges/poles
+#define SHELF_WIDTH_THRESHOLD 50.0 // max distance (cm) between two edges to count as a shelf
+#define MAX_DIST_TOLERANCE 15     // extra distance (cm) allowed past the shelf in the height scan
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
@@ -43,6 +52,16 @@ static char str[128];
 float return_data[181];
 float window[3];
 State* state;
+
+// comparison function for qsort
+static int scanning_cmp_float(const void* a, const void* b) {
+    float a_float = *((const float*)a);
+    float b_float = *((const float*)b);
+    
+    if(a_float < b_float) return -1;
+    if(a_float > b_float) return 1;
+    return 0;
+}
 
 
 void scanning_init(State* state_pointer) {
@@ -91,11 +110,23 @@ void send_object(Object* obj) {
 }
 
 
+// median of several pings; a missed echo (PING_NO_ECHO) just sorts to the top
+float scanning_ping_median() {
+    float pings[PING_SAMPLES];
+    int i;
+    for(i = 0; i < PING_SAMPLES; i++) {
+        pings[i] = ping_send();
+        timer_waitMillis(30); // let the previous echo die out
+    }
+    qsort(pings, PING_SAMPLES, sizeof(float), scanning_cmp_float);
+    return pings[PING_SAMPLES / 2];
+}
+
 void object_classify_edges(Object* obj, Object objs[], int* len) {
     if(*len >= MAX_OBJECTS) {
         return;
     }
-    if(obj->linear_width < EDGE_THRESHOLD) {
+    if(obj->linear_width < SHELF_EDGE_THRESHOLD) {
         obj->type = EDGE;
 
     } else {
@@ -113,22 +144,18 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
     // start on the object's first sample so the loop never re-checks the jump that started it
     int i = index + 1;
     float local_min = scan_data_IR[i];
-    float local_max = scan_data_IR[i];
-//     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
     // bounds check first so scan_data_IR[i + 1] never reads past index max
-    while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
+    // stop on a jump in either direction so a closer object right after this one isn't merged into it
+    while(i < (180 / SCAN_RESOLUTION) && fabs(scan_data_IR[i+1] - scan_data_IR[i]) < OBJECT_EDGE_THRESHOLD) {
         if(scan_data_IR[i+1] < local_min){
            local_min = scan_data_IR[i+1];
-        }
-        if(scan_data_IR[i+1] > local_max){
-            local_max = scan_data_IR[i+1];
         }
        angular_width += SCAN_RESOLUTION;
         i++;
     }
     // handle rising case
     if(from_rise) {
-        int ended_with_rise = i < (180 / SCAN_RESOLUTION) && (scan_data_IR[i + 1] - scan_data_IR[i] >= threshold || scan_data_IR[i + 1] - local_min >= gradual_threshold);
+        int ended_with_rise = i < (180 / SCAN_RESOLUTION) && scan_data_IR[i + 1] - scan_data_IR[i] >= OBJECT_EDGE_THRESHOLD;
         if(!ended_with_rise) {
             return i;
         }
@@ -151,16 +178,26 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 //    }
     servo_move(middle_angle);
     timer_waitMillis(300);
-    float distance = ping_send();
-//    float distance = local_min;
-//    float distance = scan_data_IR[middle_angle];
-   float radians = angular_width * (M_PI / 180.0);
+    float distance = scanning_ping_median();
+    // ensure ping and ir roughly agree
+    if(fabs(distance - local_min) > PING_IR_TOLERANCE) {
+        sprintf(str, "ping %.1f disagrees with IR %.1f, using IR", distance, local_min);
+        uart_send_str(str);
+        distance = local_min;
+    }
+
+    // remove the angle the IR beam's own width adds to the object
+    float corrected_width_deg = angular_width - IR_BEAM_OFFSET_DEG;
+    if(corrected_width_deg < SCAN_RESOLUTION) {
+        corrected_width_deg = SCAN_RESOLUTION;
+    }
+   float radians = corrected_width_deg * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
 
     float radial_middle = middle_angle * (M_PI / 180.0);
 
-    if(linear_width < throw_out_thresh || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
-        sprintf(str, "thrown object with: %.1f, %.1f", linear_width, distance);
+    if(linear_width < MIN_OBJECT_SIZE || distance > PING_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+        sprintf(str, "thrown object with: %.1f, %.1f, %d deg", linear_width, distance, angular_width);
         uart_send_str(str);
         return i;
     }
@@ -191,15 +228,6 @@ void scanning_arrcopy(float src[], float dest[], int start, int end) {
     for (i = start; i < end; i++) {
         dest[i] = src[i];
     }
-}
-// comparison function for qsort
-static int scanning_cmp_float(const void* a, const void* b) {
-    float a_float = *((const float*)a);
-    float b_float = *((const float*)b);
-    
-    if(a_float < b_float) return -1;
-    if(a_float > b_float) return 1;
-    return 0;
 }
 
 void scanning_median_filter(float data[], int length, int window_length) {
@@ -232,17 +260,8 @@ void scanning_raw_scan() {
     servo_move(0);
 }
 
-void scanning_remove_outliers() {
-    int i;
-    for(i = 1; i < 180 / SCAN_RESOLUTION; i++) {
-        if(fabs(scan_data_IR[i] - scan_data_IR[i - 1]) > OUTLIER_REMOVAL && fabs(scan_data_IR[i] - scan_data_IR[i + 1]) > OUTLIER_REMOVAL) {
-            scan_data_IR[i] = (scan_data_IR[i + 1] + scan_data_IR[i - 1]) / 2.0;
-        }
-    }
-}
 void scanning_clean_scan() {
     scanning_raw_scan();
-    scanning_remove_outliers();
     scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 3);
 }
 
@@ -253,9 +272,9 @@ void scanning_parse_objects(Object objs[], int* len) {
        // detect edge
        // find object based on large drops or rise
        float step = scan_data_IR[i + 1] - scan_data_IR[i];
-       if(step < -threshold) {
+       if(step < -OBJECT_EDGE_THRESHOLD) {
             i = object_detected(i, objs, len, 0);
-       } else if(step > threshold && scan_data_IR[i + 1] < IR_MAX_VALID) {
+       } else if(step > OBJECT_EDGE_THRESHOLD && scan_data_IR[i + 1] < IR_MAX_VALID) {
             // robject is partially obscured by another one, so it is entered by a rise instead of a drop
             i = object_detected(i, objs, len, 1);
        } else {
@@ -273,7 +292,10 @@ FullState scanning_height_scan(int angle, Shelf* shelf) {
     float ir_distance = ir_read();
 
     Line distance_line = line_from_points(shelf->pos, shelf->robot_target_pos);
-    float max_distance = distance_line.distance + MAX_DIST_TOLERANCE;
+    // the readings are measured from the sensor face, which sits ahead of the robot center
+    // (assumes the robot is facing the shelf)
+    float sensor_to_shelf = distance_line.distance - SENSOR_FORWARD_OFFSET - SENSOR_PIVOT_OFFSET;
+    float max_distance = sensor_to_shelf + MAX_DIST_TOLERANCE;
     if(ping_distance > max_distance) {
         return EMPTY;
     }
