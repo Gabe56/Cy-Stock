@@ -244,7 +244,7 @@ void scanning_raw_scan() {
 
 void scanning_clean_scan() {
     scanning_raw_scan();
-    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 3);
+    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
 }
 
 void scanning_parse_objects(Object objs[], int* len) {
