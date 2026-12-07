@@ -21,3 +21,5 @@ char uart_receive();
 void uart_send_str(char* str);
 void uart_clear_buf();
 void uart_end();
+void send_cliff_color(cliff_color color, cont char* sensor);
+void cliff_check_changes(void):
