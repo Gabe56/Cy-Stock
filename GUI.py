@@ -361,10 +361,8 @@ def plot_detected_objects():
         cartesian_ax.text(0.5, 0.5, "No objects detected", transform=cartesian_ax.transAxes, ha="center")
 
     # Plot cliff sensor detections
-    for x, y, sensor in cliff_detections:
-
-        cartesian_ax.scatter(x, y,color="black",marker="X",s=100, zorder=3, label="Cliff detected" if == 0 else None)
-
+    for i, (x, y, sensor) in enumerate(cliff_detections):
+        cartesian_ax.scatter(x, y,color="black",marker="X",s=100, zorder=3, label="Cliff detected" if i == 0 else None)
         cartesian_ax.annotate(sensor,(x, y),xytext=(5, 5),textcoords="offset points",fontsize=8, zorder=4)
 
     # Plot where the CyBot will go
@@ -377,6 +375,39 @@ def plot_detected_objects():
     cartesian_ax.margins(0.15)
     cartesian_ax.legend()
     cartesian_canvas.draw_idle()
+
+
+def reset_gui_field():
+    global cybot_x, cybot_y, cybot_orientation
+    global target_position, receiving_scan
+    
+    if cybot_socket is not None:
+        send_command("r\n")
+    detected_objects.clear()
+    cliff_detections.clear()
+
+    cybot_x = 0
+    cybot_y = 0
+    cybot_orientation = 90
+
+    cybot_positions.clear()
+    cybot_positions.append((0,0))
+
+    scan_angles.clear()
+    scan_distances.clear()
+
+    target_position = None
+    receiving_scan = False
+
+    plot_detected_objects()
+    read_and_plot_scan_data()
+    txt_out.insert(tk.END, "Test Field Reset")
+    txt_out.see(tk.END)
+
+
+
+
+
 
 
 # Manual mode commands
@@ -416,6 +447,9 @@ btn_auto.grid(row=3, column=0, sticky="ew", pady=5)
 # Scan button
 btn_plot = tk.Button(left_frame, text="Scan", command=send_scan, state=tk.DISABLED)
 btn_plot.grid(row=4, column=0, sticky="ew", pady=5)
+
+btn_reset = tk.Button(left_frame, text="Reset Test Field", command=reset_gui_field)
+btn_reset.grid(row=5, column=0, sticky="ew", pady=5)
 
 lbl_txt_out = tk.Label(left_frame, text="Output Window")
 lbl_txt_out.grid(row=8, column=0, sticky="w", pady=5)
