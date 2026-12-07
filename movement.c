@@ -13,7 +13,12 @@
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
 State robotPose = {90.0, PI / 2.0, {0, 0}};
+char str[128];
 
+void uart_send_robot_state(State* state) {
+    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
+    uart_send_str(str);
+}
 
 /*
  * Updates RobotPose struct based on current movement or rotation. dist_delta comes in centimeters.
@@ -57,6 +62,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+            uart_send_robot_state(&robotPose);
 
             // Toggling driving mode while the robot is moving
             if (uart_data == 't') {
@@ -125,6 +131,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+            uart_send_robot_state(&robotPose);
 
             // allow toggling driving mode while reversing
             if (uart_data == 't') {
@@ -139,7 +146,6 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
         oi_setWheels(0, 0);
         return MOVE_SUCCESS;
     }
-    uart_send_robot_state(&robotPose);
 }
 
 /*
@@ -239,6 +245,7 @@ void turnDegrees(oi_t *sensor_data, double desiredAngle) {
 
         // Update robot's heading.
         robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+        uart_send_robot_state(&robotPose);
 
         // Add completed rotatation to the accumulator.
         totalAngle = totalAngle + sensor_data->angle;
@@ -396,4 +403,3 @@ void calculate_adjusted_angle(double *sensor_angle, int *dist_to_move) {
         *dist_to_move = 0;
     }
 }
-

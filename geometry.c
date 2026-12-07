@@ -46,8 +46,11 @@ void pos_transform(Point* point, State* state) {
     point->y = y_new;
 }
 Point point_from_polar(float distance, float angle) {
-    // Convert polar coordinates to Cartesian coordinates
-    float x = distance * cos(angle);
-    float y = distance * sin(angle);
+    // Convert a sensor reading to robot-center coordinates (x right, y forward).
+    // The sensor face is SENSOR_PIVOT_OFFSET in front of the servo pivot and turns with it,
+    // so that gap is added to the distance; the pivot itself is fixed at (0, SENSOR_FORWARD_OFFSET).
+    float r = distance + SENSOR_PIVOT_OFFSET;
+    float x = r * cos(angle);
+    float y = r * sin(angle) + SENSOR_FORWARD_OFFSET;
     return (Point){x, y};
 }

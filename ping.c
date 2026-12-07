@@ -12,6 +12,7 @@
 
 #define WAIT_TIME 8.0
 #define cyc_per_sec 16000000.0
+#define PING_TIMEOUT_MS 50 // means it was missed
 
 volatile unsigned int after_rising = 0;
 volatile int new_ping = 0;
@@ -30,7 +31,7 @@ void ping_int() {
     } else {
         end_ping_time = TIMER3_TBR_R | (TIMER3_TBPS_R << 16);
         after_rising = 0;
-        ping_length = start_ping_time - end_ping_time;
+        ping_length = (start_ping_time - end_ping_time) & 0xFFFFFF; // hanle wraparound
         TIMER3_IMR_R &= 0xBFF;
         new_ping = 1;
     }
@@ -94,7 +95,14 @@ float ping_send() {
     TIMER3_ICR_R |= 0x400;
     TIMER3_IMR_R |= 0x400;
 
+    unsigned int start = timer_getMillis();
     while (!new_ping) {
+        if (timer_getMillis() - start > PING_TIMEOUT_MS) {
+            // no echo: stop capturing and reset the edge state so the next ping starts clean
+            TIMER3_IMR_R &= 0xBFF;
+            after_rising = 0;
+            return PING_NO_ECHO;
+        }
     }
 
     new_ping = 0;
