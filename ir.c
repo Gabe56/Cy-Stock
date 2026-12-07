@@ -22,6 +22,7 @@
 #define B -0.00201597
 #define C 8.26176
 #define IR_SAMPLE_TIMES 8
+#define IR_DETECT_TIMES 10
 
 extern volatile int button_event;
 extern volatile int button_num;
@@ -94,7 +95,15 @@ int ir_raw() {
     return median_data;
 }
 float ir_read() {
-    int median_data = ir_raw(); // get the median value
+
+    int data[IR_DETECT_TIMES];
+    int i;
+    for(i = 0; i < IR_SAMPLE_TIMES; i++) {
+        data[i] = ir_raw();
+        timer_waitMillis(5);
+    }
+    ir_sort(data, sizeof(data) / sizeof(int));
+    int median_data = data[IR_DETECT_TIMES / 2];
     float distance = A * exp(B * (float)median_data) + C;
     return distance; //return the converted distance
 }

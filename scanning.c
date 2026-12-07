@@ -19,12 +19,12 @@
 #include <stdlib.h>
 #include <math.h>
 
-#define threshold 15.0
+#define threshold 30.0
 #define throw_out_thresh 7
 #define clean_thresh 0.0
 #define average_times 3.0
-#define outlier_removal 15.0
-#define gradual_threshold 30000.0
+#define OUTLIER_REMOVAL 15.0
+#define gradual_threshold 10000.0
 
 #define EDGE_THRESHOLD 14
 #define other_threshold 30.0
@@ -32,7 +32,7 @@
 #define SHELF_WIDTH_THRESHOLD 50.0
 
 #define SCAN_RESOLUTION 1
-#define IR_MAX_VALID 80
+#define IR_MAX_VALID 250
 
 #define MAX_DIST_TOLERANCE 15
 #define MAX_OBJECT_SIZE 30
@@ -159,7 +159,9 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 
     float radial_middle = middle_angle * (M_PI / 180.0);
 
-    if(linear_width < throw_out_thresh || angular_width < 5 || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+    if(linear_width < throw_out_thresh || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+        sprintf(str, "thrown object with: %.1f, %.1f", linear_width, distance);
+        uart_send_str(str);
         return i;
     }
     Object obj = {};
@@ -230,8 +232,17 @@ void scanning_raw_scan() {
     servo_move(0);
 }
 
+void scanning_remove_outliers() {
+    int i;
+    for(i = 1; i < 180 / SCAN_RESOLUTION; i++) {
+        if(fabs(scan_data_IR[i] - scan_data_IR[i - 1]) > OUTLIER_REMOVAL && fabs(scan_data_IR[i] - scan_data_IR[i + 1]) > OUTLIER_REMOVAL) {
+            scan_data_IR[i] = (scan_data_IR[i + 1] + scan_data_IR[i - 1]) / 2.0;
+        }
+    }
+}
 void scanning_clean_scan() {
     scanning_raw_scan();
+    scanning_remove_outliers();
     scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 3);
 }
 
