@@ -1,5 +1,9 @@
 #include "open_interface.h"
 
+extern int cliff_fr;
+extern int cliff_r;
+extern int cliff_fl;
+extern int cliff_l;
 typedef enum {
     WHITE,
     BLACK,
@@ -15,7 +19,7 @@ typedef struct {
 } cliff_values;
 
 void cliff_calibrate(oi_t* interface);
-void cliff_update(oi_t* interface);
+void cliff_update();
 void cliff_init(oi_t* interface);
 cliff_values cliff_status();
 cliff_color get_color(int value);

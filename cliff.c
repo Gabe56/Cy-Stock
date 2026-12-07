@@ -7,14 +7,15 @@ int cliff_r;
 int cliff_fl;
 int cliff_l;
 
+oi_t* interface;
+
 //BOT 20 & 24 (Value different depending on BOT)
 #define YELLOW_THRESHOLD 2800
 #define WHITE_THRESHOLD 2700
 #define BLACK_THRESHOLD 100
 
 //Update cliff sensor values
-void cliff_update(oi_t* interface) {
-    oi_update(interface);
+void cliff_update() {
     cliff_fr = interface->cliffFrontRightSignal;
     cliff_r = interface->cliffRightSignal;
     cliff_fl = interface->cliffFrontLeftSignal;
@@ -22,12 +23,12 @@ void cliff_update(oi_t* interface) {
 }
 
 //Initialize cliff_sensor
-void cliff_init(oi_t* interface) {
+void cliff_init(oi_t* interface_argument) {
     cliff_fr = 0;
     cliff_r = 0;
     cliff_fl = 0;
     cliff_l = 0;
-    oi_init(interface);
+    interface = interface_argument;
 }
 
 //Used to calibrate values for cliff sensor
@@ -35,7 +36,7 @@ void cliff_calibrate(oi_t* interface) {
     lcd_init();
     while(1) {
         oi_update(interface);
-        cliff_update(interface);
+        cliff_update();
         lcd_printf("fr: %d, fl %d, r: %d, l: %d", cliff_fr, cliff_fl, cliff_r, cliff_l);
     }
 }
