@@ -14,3 +14,4 @@ void ir_init();
 int ir_raw();
 float ir_read();
 void ir_calibrate();
+void ir_sort_float(float data[], int data_length);

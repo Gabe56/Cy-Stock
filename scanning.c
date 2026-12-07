@@ -20,13 +20,13 @@
 #include <math.h>
 
 #define threshold 15.0
-#define throw_out_thresh 7
+#define LINEAR_MIN_WIDTH 7
 #define clean_thresh 0.0
 #define average_times 3.0
 #define outlier_removal 15.0
-#define gradual_threshold 30000.0
+#define gradual_threshold 20.0
 
-#define EDGE_THRESHOLD 14
+#define EDGE_THRESHOLD 12
 #define other_threshold 30.0
 #define FULL_THRESHOLD 10.0
 #define SHELF_WIDTH_THRESHOLD 50.0
@@ -36,6 +36,7 @@
 
 #define MAX_DIST_TOLERANCE 15
 #define MAX_OBJECT_SIZE 30
+#define PING_SAMPLES 5
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
@@ -55,6 +56,17 @@ void scanning_init(State* state_pointer) {
     servo_init();
 }
 
+// median of several pings
+float scanning_ping_median() {
+    float pings[PING_SAMPLES];
+    int i;
+    for(i = 0; i < PING_SAMPLES; i++) {
+        pings[i] = ping_send();
+        timer_waitMillis(30); // wait
+    }
+    ir_sort_float(pings, PING_SAMPLES);
+    return pings[PING_SAMPLES / 2];
+}
 
 char* type_as_string(ObjectType type) {
     switch(type) {
@@ -138,7 +150,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
    int middle_angle = angle + (angular_width - SCAN_RESOLUTION) / 2;
 
     // outside of usable range
-    if(middle_angle < 30 || middle_angle > 150) {
+    if(middle_angle < 20 || middle_angle > 160) {
         return i;
     }
 
@@ -151,7 +163,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 //    }
     servo_move(middle_angle);
     timer_waitMillis(300);
-    float distance = ping_send();
+    float distance = scanning_ping_median();
 //    float distance = local_min;
 //    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
@@ -159,7 +171,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 
     float radial_middle = middle_angle * (M_PI / 180.0);
 
-    if(linear_width < throw_out_thresh || angular_width < 5 || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+    if(linear_width < LINEAR_MIN_WIDTH || angular_width < 5 || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
         return i;
     }
     Object obj = {};
@@ -258,7 +270,7 @@ void scanning_parse_objects(Object objs[], int* len) {
 FullState scanning_height_scan(int angle, Shelf* shelf) {
     servo_move(angle);
     timer_waitMillis(1000);
-    float ping_distance = ping_send();
+    float ping_distance = scanning_ping_median();
     float ir_distance = ir_read();
 
     Line distance_line = line_from_points(shelf->pos, shelf->robot_target_pos);

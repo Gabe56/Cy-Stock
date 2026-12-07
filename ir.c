@@ -40,6 +40,17 @@ void ir_sort(int data[], int data_length) {
         data[k + 1] = curr_elem;
     }
 }
+void ir_sort_float(float data[], int data_length) {
+    int i;
+    for(i = 0; i < data_length; i++) {
+        float curr_elem = data[i];
+        int k;
+        for(k = i - 1; k >= 0 && data[k] > curr_elem; k--) {
+            data[k + 1] = data[k];
+        }
+        data[k + 1] = curr_elem;
+    }
+}
 // calibrate ir (pt2)
 void ir_calibrate() {
     servo_init();
