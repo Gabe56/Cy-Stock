@@ -2,7 +2,7 @@
 #include "open_interface.h"
 #include <math.h>
 #include <stdio.h>
-#include "my_uart.h"
+#include "uart.h"
 #include "cliff.h"
 
 #define PI 3.14159265358979323846
@@ -27,8 +27,13 @@
 #define PARALLEL_BACKUP_CM      40.0    // How far to back away from the tape before turning onto the parallel track
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
-struct RobotPose robotPose = {90.0, PI / 2.0, {0, 0}};
+State robotPose = {90.0, PI / 2.0, {0, 0}};
+char str[128];
 
+void uart_send_robot_state(State* state) {
+    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
+    uart_send_str(str);
+}
 
 /*
  * Single definition of "this cliff sensor is on the boundary tape/over a hole".
@@ -50,6 +55,7 @@ static void settle(oi_t *sensor_data) {
     timer_waitMillis(ALIGN_SETTLE_MS);
     oi_update(sensor_data);
     robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
+    uart_send_robot_state(&robotPose);
 }
 
 
@@ -69,8 +75,8 @@ void robotPose_update(double dist_delta, double angle_delta) {
 
     // Update robotPose x, y if dist_delta is not zero and movement has happened.
     if (dist_delta != 0) {
-        robotPose.point.x += dist_delta * cos(robotPose.heading_rad);
-        robotPose.point.y += dist_delta * sin(robotPose.heading_rad);
+        robotPose.pos.x += dist_delta * cos(robotPose.heading_rad);
+        robotPose.pos.y += dist_delta * sin(robotPose.heading_rad);
     }
 }
 
@@ -264,11 +270,13 @@ static MeasResult measureTapeAngle(oi_t *sensor_data, short speed, double *err_d
     oi_setWheels(speed, speed);
     while (1) {
         oi_update(sensor_data);
+        char uart_data = uart_receive();
         robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
+        uart_send_robot_state(&robotPose);
         traveled += sensor_data->distance / 10.0;
 
         // Hazards and manual-mode toggle stop the measurement.
-        if (sensor_data->bumpLeft || sensor_data->bumpRight || (flag == 1 && uart_data == 't') ||
+        if (sensor_data->bumpLeft || sensor_data->bumpRight || (uart_data == 't') ||
             isHole(sensor_data->cliffLeftSignal)       || isHole(sensor_data->cliffFrontLeftSignal) ||
             isHole(sensor_data->cliffFrontRightSignal) || isHole(sensor_data->cliffRightSignal)) {
             oi_setWheels(0, 0);
@@ -350,12 +358,12 @@ char alignToTape(oi_t *sensor_data) {
         settle(sensor_data);
 
         if (result == MEAS_FAIL) {
-            uart_sendStr("align: failed (bump, hole, abort, or no tape)\r\n");
+            uart_send_str("align: failed (bump, hole, abort, or no tape)\r\n");
             return 0;
         }
 
         sprintf(buf, "align pass %d: %serr %.1f deg\r\n", pass, (result == MEAS_STEEP) ? "steep, " : "", err_deg);
-        uart_sendStr(buf);
+        uart_send_str(buf);
 
         if (result == MEAS_OK && fabs(err_deg) < ALIGN_TOL_DEG) {
             return 1;   // Perpendicular
@@ -369,7 +377,7 @@ char alignToTape(oi_t *sensor_data) {
         speed = ALIGN_SLOW_SPEED;   // Slower passes measure more finely.
     }
 
-    uart_sendStr("align: did not converge\r\n");
+    uart_send_str("align: did not converge\r\n");
     return 0;
 }
 
@@ -377,14 +385,14 @@ char alignToTape(oi_t *sensor_data) {
 /*
  * Robot aquires pose perpendicular to the boundary of the testing field
  */
-char getParallelTrajectory(oi_t *sensor_data, struct RobotPose *parallel_pose) {
+char getParallelTrajectory(oi_t *sensor_data, State *parallel_pose) {
     if (!alignToTape(sensor_data)) {
         return 0;
     }
 
     // Robot is perpendicular, facing the wall, with both front cliff sensors just over the tape edge.
-    parallel_pose->point.x = robotPose.point.x - PARALLEL_BACKUP_CM * cos(robotPose.heading_rad);
-    parallel_pose->point.y = robotPose.point.y - PARALLEL_BACKUP_CM * sin(robotPose.heading_rad);
+    parallel_pose->pos.x = robotPose.pos.x - PARALLEL_BACKUP_CM * cos(robotPose.heading_rad);
+    parallel_pose->pos.y = robotPose.pos.y - PARALLEL_BACKUP_CM * sin(robotPose.heading_rad);
 
     parallel_pose->heading_deg = normalize_angle(robotPose.heading_deg - 90.0);
     parallel_pose->heading_rad = parallel_pose->heading_deg * (PI / 180.0);
@@ -410,6 +418,7 @@ char perpendicular_test(oi_t *sensor_data) {
     // When finished. Check if both sensors are WHITE. If yes, we are perpendicular.
     cliff_update(sensor_data);
     robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
+    uart_send_robot_state(&robotPose);
     cliff_values cliff_colors = cliff_status();
 
     if (cliff_colors.front_left == WHITE && cliff_colors.front_right == WHITE && cliff_colors.left != WHITE && cliff_colors.right != WHITE) {
@@ -422,6 +431,7 @@ char perpendicular_test(oi_t *sensor_data) {
 
     cliff_update(sensor_data);
     robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
+    uart_send_robot_state(&robotPose);
     cliff_colors = cliff_status();
 
     if (cliff_colors.front_left == WHITE && cliff_colors.front_right == WHITE && cliff_colors.left != WHITE && cliff_colors.right != WHITE) {
@@ -451,12 +461,14 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     if (distanceCentimeters >= 0) {
         while (traveled < distanceMillimeters) {
             oi_update(sensor_data);
+            char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+            uart_send_robot_state(&robotPose);
 
             // Toggling driving mode while the robot is moving
-            if (flag == 1 && uart_data == 't') {
+            if (uart_data == 't') {
                 oi_setWheels(0, 0);
                 return MOVE_ABORTED_UART;
             }
@@ -518,12 +530,14 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     } else {
         while (traveled > distanceMillimeters) {
             oi_update(sensor_data);
+            char uart_data = uart_receive();
 
             // Update robot's coordinates
             robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+            uart_send_robot_state(&robotPose);
 
             // allow toggling driving mode while reversing
-            if (flag == 1 && uart_data == 't') {
+            if (uart_data == 't') {
                 oi_setWheels(0, 0);
                 return MOVE_ABORTED_UART;
             }
@@ -542,10 +556,10 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * Turns toward a global (x, y) target point and drives straight to it.
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
-MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement) {
+MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement) {
     // Find lengths of adjacent and oposite sides of "Manhattan distance" triangle.
-    double dx = target.x - robotPose.point.x;
-    double dy = target.y - robotPose.point.y;
+    double dx = target.x - robotPose.pos.x;
+    double dy = target.y - robotPose.pos.y;
 
     // Find distance to the point by calculating hypotenus of the triangle.
     double distance = sqrt((dx * dx) + (dy * dy));
@@ -648,6 +662,7 @@ void turnDegreesAtSpeed(oi_t *sensor_data, double desiredAngle, short wheelSpeed
 
         // Update robot's heading.
         robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+        uart_send_robot_state(&robotPose);
 
         // Add completed rotatation to the accumulator.
         totalAngle = totalAngle + sensor_data->angle;
@@ -683,18 +698,16 @@ char turnDegreesWithCliff(oi_t *sensor_data, double desiredAngle) {
     // value as at this point it does not impact the direction of our turn.
     while (fabs(totalAngle) < desiredAngle_abs) {
         oi_update(sensor_data);
+        cliff_update();
 
         // Update robot's heading.
         robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);
+        uart_send_robot_state(&robotPose);
 
         // Accumulate completed rotation.
         totalAngle = totalAngle + sensor_data->angle * ANGLE_SCALE;
 
         // Update 4 global cliff variables. Not calling cliff_update, as it will make another call to oi_update.
-        cliff_fr = sensor_data->cliffFrontRightSignal;
-        cliff_r = sensor_data->cliffRightSignal;
-        cliff_fl = sensor_data->cliffFrontLeftSignal;
-        cliff_l = sensor_data->cliffLeftSignal;
 
         cliff_colors = cliff_status();
 
@@ -725,9 +738,9 @@ void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
 /**
  * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
  */
-void faceShelf(oi_t *sensor_data, struct Point middle_point) {
-    double dx = middle_point.x - robotPose.point.x;
-    double dy = middle_point.y - robotPose.point.y;
+void faceShelf(oi_t *sensor_data, Point middle_point) {
+    double dx = middle_point.x - robotPose.pos.x;
+    double dy = middle_point.y - robotPose.pos.y;
 
     double target_heading = atan2(dy, dx) * (180.0 / PI);
     turnGlobalHeading(sensor_data, target_heading);

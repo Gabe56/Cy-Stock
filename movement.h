@@ -1,30 +1,11 @@
 #ifndef MOVEMENT_H
 #define MOVEMENT_H
-
+#include "geometry.h"
 #include "open_interface.h"
 
 // ~~~~~~~~~~~~~~~~ DATA STRUCTURES ~~~~~~~~~~~~~~~~~~~~~~~~
 
-/*
- * Represent any point, like center of the roomba or pillar of a shelf. It is relative to (0, 0) of the roomba.
- */
-struct Point {
-    double x;
-    double y;
-};
-
-/*
- * Keeps track of the roomba's position during entire program execution.
- */
-struct RobotPose {
-    double heading_deg;     // Compas direction. If I pick up the cybot, preserving its orientation, and
-                            // place it at (0, 0), heading_deg will show orientation relative to initial 90 deg.
-    double heading_rad;     // Having this saves us computations during movement in robotPose_update
-
-    struct Point point;
-};
-
-extern struct RobotPose robotPose;
+extern State robotPose;
 
 /*
  *  Options for the return status of the movement.
@@ -71,7 +52,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * Turns toward a global (x, y) target point and drives straight to it.
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
-MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement);
+MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement);
 
 
 /*
@@ -87,7 +68,7 @@ char alignToTape(oi_t *sensor_data);
  * RobotPose with necessary heading and point, so that the robot can reach parallel trajectory
  * (wall on the robot's left). Returns 1 and fills *parallel_pose on success, 0 if alignment failed.
  */
-char getParallelTrajectory(oi_t *sensor_data, struct RobotPose *parallel_pose);
+char getParallelTrajectory(oi_t *sensor_data, State *parallel_pose);
 
 ///*
 // * Moves the robot forward for a certain distance based on centimeters parameter.
@@ -103,7 +84,7 @@ int moveForwardWithBump(oi_t *sensor_data, int distanceCentimeters, short wheels
 /**
  * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
  */
-void faceShelf(oi_t *sensor_data, struct Point middle_point);
+void faceShelf(oi_t *sensor_data, Point middle_point);
 
 
 /**
