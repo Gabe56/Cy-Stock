@@ -15,10 +15,6 @@ int main() {
     oi_init(sensor_data);
     scanning_init(robot_state);
     // ping_calibrate();
-    int prev_fr = 0;
-    int prev_fl = 0;
-    int prev_r = 0;
-    int prev_l = 0;
 
     while(1) {
         char byte = uart_receive();
@@ -42,29 +38,8 @@ int main() {
         }
 
         cliff_update(sensor_data);
-
-        cliff_values status = cliff_status();
-
-        if (status.front_right == BLACK && !prev_fr) {
-            uart_send_str("BLACK,FR\n");
-            }
-            prev_fr = (status.front_right == BLACK);
-
-        if (status.front_left == BLACK && !prev_fl) {
-            uart_send_str("BLACK,FL\n");
-            }
-            prev_fl = (status.front_left == BLACK);
-
-        if (status.right == BLACK && !prev_r) {
-            uart_send_str("BLACK,R\n");
-            }
-            prev_r = (status.right == BLACK);
-
-        if (status.left == BLACK && !prev_l) {
-            uart_send_str("BLACK,L\n");
-            }
-            prev_l = (status.left == BLACK);
-
+        cliff_check_changes();
+       
         if(byte == 'h') {
             uart_send_robot_state(robot_state);
             int len = 0;
