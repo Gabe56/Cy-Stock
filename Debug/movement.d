@@ -2,6 +2,7 @@
 
 movement.obj: ../movement.c
 movement.obj: ../movement.h
+movement.obj: ../geometry.h
 movement.obj: ../open_interface.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdio.h
 movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/_ti_config.h
@@ -27,10 +28,13 @@ movement.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/std
 movement.obj: C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h
 movement.obj: ../lcd.h
 movement.obj: ../uart.h
+movement.obj: ../cliff.h
 
 ../movement.c:
 
 ../movement.h:
+
+../geometry.h:
 
 ../open_interface.h:
 
@@ -81,4 +85,6 @@ C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h:
 ../lcd.h:
 
 ../uart.h:
+
+../cliff.h:
 

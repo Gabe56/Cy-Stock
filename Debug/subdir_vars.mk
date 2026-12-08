@@ -5,19 +5,17 @@
 SHELL = cmd.exe
 
 # Add inputs and outputs from these tool invocations to the build variables 
-EXE_SRCS += \
-../lab8desk.exe 
-
 CMD_SRCS += \
 ../tm4c123gh6pm.cmd 
 
 C_SRCS += \
-../Simple-CyBot-echo.c \
 ../Timer.c \
 ../button.c \
+../cliff.c \
+../geometry.c \
 ../ir.c \
-../lab_11.c \
 ../lcd.c \
+../main.c \
 ../movement.c \
 ../open_interface.c \
 ../ping.c \
@@ -27,12 +25,13 @@ C_SRCS += \
 ../uart.c 
 
 C_DEPS += \
-./Simple-CyBot-echo.d \
 ./Timer.d \
 ./button.d \
+./cliff.d \
+./geometry.d \
 ./ir.d \
-./lab_11.d \
 ./lcd.d \
+./main.d \
 ./movement.d \
 ./open_interface.d \
 ./ping.d \
@@ -42,12 +41,13 @@ C_DEPS += \
 ./uart.d 
 
 OBJS += \
-./Simple-CyBot-echo.obj \
 ./Timer.obj \
 ./button.obj \
+./cliff.obj \
+./geometry.obj \
 ./ir.obj \
-./lab_11.obj \
 ./lcd.obj \
+./main.obj \
 ./movement.obj \
 ./open_interface.obj \
 ./ping.obj \
@@ -57,12 +57,13 @@ OBJS += \
 ./uart.obj 
 
 OBJS__QUOTED += \
-"Simple-CyBot-echo.obj" \
 "Timer.obj" \
 "button.obj" \
+"cliff.obj" \
+"geometry.obj" \
 "ir.obj" \
-"lab_11.obj" \
 "lcd.obj" \
+"main.obj" \
 "movement.obj" \
 "open_interface.obj" \
 "ping.obj" \
@@ -72,12 +73,13 @@ OBJS__QUOTED += \
 "uart.obj" 
 
 C_DEPS__QUOTED += \
-"Simple-CyBot-echo.d" \
 "Timer.d" \
 "button.d" \
+"cliff.d" \
+"geometry.d" \
 "ir.d" \
-"lab_11.d" \
 "lcd.d" \
+"main.d" \
 "movement.d" \
 "open_interface.d" \
 "ping.d" \
@@ -87,12 +89,13 @@ C_DEPS__QUOTED += \
 "uart.d" 
 
 C_SRCS__QUOTED += \
-"../Simple-CyBot-echo.c" \
 "../Timer.c" \
 "../button.c" \
+"../cliff.c" \
+"../geometry.c" \
 "../ir.c" \
-"../lab_11.c" \
 "../lcd.c" \
+"../main.c" \
 "../movement.c" \
 "../open_interface.c" \
 "../ping.c" \
@@ -100,8 +103,5 @@ C_SRCS__QUOTED += \
 "../servo.c" \
 "../tm4c123gh6pm_startup_ccs.c" \
 "../uart.c" 
-
-EXE_SRCS__QUOTED += \
-"../lab8desk.exe" 
 
 
