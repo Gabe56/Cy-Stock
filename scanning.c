@@ -19,12 +19,12 @@
 #include <stdlib.h>
 #include <math.h>
 
-#define threshold 15.0
-#define LINEAR_MIN_WIDTH 7
+#define threshold 5.0
+#define LINEAR_MIN_WIDTH 4
 #define clean_thresh 0.0
 #define average_times 3.0
 #define outlier_removal 15.0
-#define gradual_threshold 20.0
+#define gradual_threshold 10000
 
 #define EDGE_THRESHOLD 12
 #define other_threshold 30.0
@@ -32,11 +32,13 @@
 #define SHELF_WIDTH_THRESHOLD 50.0
 
 #define SCAN_RESOLUTION 1
-#define IR_MAX_VALID 80
+#define IR_MAX_VALID 50
 
 #define MAX_DIST_TOLERANCE 15
-#define MAX_OBJECT_SIZE 30
+#define MAX_OBJECT_SIZE 40
 #define PING_SAMPLES 5
+#define BEAM_SPREAD_ANGLE ((4.3 / 180.0) * M_PI)
+#define IR_ADJUSTMENT 0.44
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
@@ -124,27 +126,46 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 
     // start on the object's first sample so the loop never re-checks the jump that started it
     int i = index + 1;
+    int j = i;
     float local_min = scan_data_IR[i];
     float local_max = scan_data_IR[i];
 //     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
     // bounds check first so scan_data_IR[i + 1] never reads past index max
-    while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold && scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
-        if(scan_data_IR[i+1] < local_min){
-           local_min = scan_data_IR[i+1];
-        }
-        if(scan_data_IR[i+1] > local_max){
-            local_max = scan_data_IR[i+1];
-        }
-       angular_width += SCAN_RESOLUTION;
+    // while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold) { //&& scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
+    //     if(scan_data_IR[i+1] < local_min){
+    //        local_min = scan_data_IR[i+1];
+    //            sprintf(str, "min: %.1f", local_min);
+    //             uart_send_str(str);
+    //     }
+    //     if(scan_data_IR[i+1] > local_max){
+    //         local_max = scan_data_IR[i+1];
+    //     }
+    //     // if(scan_data_IR[i+1] - local_min  < -(threshold / 2.0)) {
+    //     //     break;
+    //     // }
+    //    angular_width += SCAN_RESOLUTION;
+    //     i++;
+    // }
+    // while(j <= i) {
+    //     if(scan_data_IR[i] - local_min  < -(threshold / 2.0)) {
+    //         return object_detected(i, objs, len, 0);
+    //     }
+    //     j++;
+    // }
+
+    while(scan_data_IR[i] < IR_MAX_VALID && abs(scan_data_IR[i+1] - scan_data_IR[i]) < threshold) {
+        angular_width += SCAN_RESOLUTION;
         i++;
     }
+    
+
     // handle rising case
-    if(from_rise) {
-        int ended_with_rise = i < (180 / SCAN_RESOLUTION) && (scan_data_IR[i + 1] - scan_data_IR[i] >= threshold || scan_data_IR[i + 1] - local_min >= gradual_threshold);
-        if(!ended_with_rise) {
-            return i;
-        }
-    }
+    // if(from_rise) {
+    //     int ended_with_rise = i < (180 / SCAN_RESOLUTION) && (scan_data_IR[i + 1] - scan_data_IR[i] >= threshold || scan_data_IR[i + 1] - local_min >= gradual_threshold);
+    //     if(!ended_with_rise) {
+    //         return i;
+    //     }
+    // }
 
    // middle
    int middle_angle = angle + (angular_width - SCAN_RESOLUTION) / 2;
@@ -153,14 +174,6 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
     if(middle_angle < 20 || middle_angle > 160) {
         return i;
     }
-
-   // dist scan
-//    servo_move(middle_angle);
-//    int cycles;
-//    float distance;
-//    if(ping_send(&cycles, &distance) != 0) {
-//        return i + 1;
-//    }
     servo_move(middle_angle);
     timer_waitMillis(300);
     float distance = scanning_ping_median();
@@ -168,23 +181,27 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
 //    float distance = scan_data_IR[middle_angle];
    float radians = angular_width * (M_PI / 180.0);
    float linear_width = sqrt(2 * pow(distance, 2) * (1 - cos(radians)));
+    // float linear_width = 2 * distance * 0.44 * sin(radians);
 
     float radial_middle = middle_angle * (M_PI / 180.0);
 
-    if(linear_width < LINEAR_MIN_WIDTH || angular_width < 5 || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+    if(linear_width < LINEAR_MIN_WIDTH || distance > IR_MAX_VALID || linear_width > MAX_OBJECT_SIZE) {
+        sprintf(str, "thrown: %.1f, %.1f", linear_width, distance);
+        uart_send_str(str);
         return i;
     }
     Object obj = {};
     Point pos = point_from_polar(distance + linear_width / 2, radial_middle);
     pos_transform(&pos, state);
     obj.linear_width = linear_width;
+    lcd_printf("RADIAL: %d", angular_width);
     obj.pos = pos;
     obj.type = UNKNOWN_TYPE;
 
     object_classify_edges(&obj, objs, len);
 
     send_object(&obj);
-    return i;
+    return i++;
 }
 
 void scanning_plot_data() {
@@ -253,15 +270,22 @@ void scanning_parse_objects(Object objs[], int* len) {
    while(i < (180 / SCAN_RESOLUTION)) {
        // detect edge
        // find object based on large drops or rise
-       float step = scan_data_IR[i + 1] - scan_data_IR[i];
-       if(step < -threshold) {
+    //    float step = scan_data_IR[i + 1] - scan_data_IR[i];
+    //    if(step < -threshold) {
+    //         i = object_detected(i, objs, len, 0);
+    //    } else {
+    //     i++;
+    //    } // else if(step > threshold && scan_data_IR[i + 1] < IR_MAX_VALID) {
+    //         // robject is partially obscured by another one, so it is entered by a rise instead of a drop
+    //         i = object_detected(i, objs, len, 1);
+    //    } else {
+    //        i++;
+    //    }
+        if(scan_data_IR[i] < IR_MAX_VALID) {
             i = object_detected(i, objs, len, 0);
-       } else if(step > threshold && scan_data_IR[i + 1] < IR_MAX_VALID) {
-            // robject is partially obscured by another one, so it is entered by a rise instead of a drop
-            i = object_detected(i, objs, len, 1);
-       } else {
-           i++;
-       }
+        } else {
+            i++;
+        }
    }
    uart_end();
    servo_move(0);
@@ -273,13 +297,12 @@ FullState scanning_height_scan(int angle, Shelf* shelf) {
     float ping_distance = scanning_ping_median();
     float ir_distance = ir_read();
 
-    Line distance_line = line_from_points(shelf->pos, shelf->robot_target_pos);
-    float max_distance = distance_line.distance + MAX_DIST_TOLERANCE;
-    if(ping_distance > max_distance) {
-        return EMPTY;
-    }
-    if(ir_distance <= max_distance) {
+    Line distance_line = line_from_points(shelf->pos, state->pos);
+    if(ir_distance < distance_line.distance) {
         return FULL;
+    }
+    if(ping_distance > distance_line.distance) {
+        return EMPTY;
     }
     return HALF;
 }

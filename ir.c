@@ -109,5 +109,5 @@ float ir_read() {
     // spatial noise across the sweep is handled by the median filter in scanning.c
     int median_data = ir_raw();
     float distance = A * exp(B * (float)median_data) + C;
-    return distance; //return the converted distance
+    return fmin(distance, 50.0); //return the converted distance
 }
