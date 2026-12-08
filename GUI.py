@@ -82,6 +82,9 @@ def connect_to_cybot():
     receive_buffer = ""
     txt_out.insert(tk.END, "Connected to CyBot!\n\n")
 
+    # The robot starts in its default boundary mode: tell it what the GUI shows.
+    send_boundary_mode()
+
     btn_connect.config(state=tk.DISABLED)
     btn_plot.config(state=tk.NORMAL)
     btn_auto.config(state=tk.NORMAL)
@@ -152,8 +155,8 @@ def receive_cybot_data():
         line, receive_buffer = receive_buffer.split("\n", 1)
         line = line.strip()
 
-        # Remove echoed scan command
-        if line and line[0] in "hwasdrt":
+        # Remove echoed command (the CyBot echoes every byte it receives)
+        if line and line[0] in "hwasdrtbp":
             line = line[1:].strip()
 
         if not line:
@@ -275,6 +278,16 @@ def send_command(command):
 def send_classification():
       if send_command("c\n"):
         txt_out.insert(tk.END, "Classifcation command sent\n")
+
+
+# Boundary mode: what the CyBot does when it stops on the boundary tape.
+# 'b' = back up, 'p' = align parallel to the wall.
+def send_boundary_mode():
+    command = boundary_mode.get()
+    if send_command(command + "\n"):
+        name = "Back up" if command == "b" else "Align parallel"
+        txt_out.insert(tk.END, f"Boundary mode sent: {name}\n")
+        txt_out.see(tk.END)
 
 
 #Autonomous mode
@@ -512,6 +525,20 @@ btn_backward.grid(row=1, column=1)
 
 btn_turn_right = tk.Button(movement_frame, text="Right (15)", command=turn_right)
 btn_turn_right.grid(row=1, column=2)
+
+
+# Boundary mode frame: choose what the CyBot does when it hits the boundary tape.
+# Default must match boundary_action in main.c; it is re-sent on every connect anyway.
+boundary_mode = tk.StringVar(value="p")
+
+boundary_frame = tk.LabelFrame(left_frame, text="On boundary")
+boundary_frame.grid(row=8, column=0, sticky="ew", pady=5)
+
+rb_back_up = tk.Radiobutton(boundary_frame, text="Back up", variable=boundary_mode, value="b", command=send_boundary_mode)
+rb_back_up.grid(row=0, column=0, sticky="w")
+
+rb_parallel = tk.Radiobutton(boundary_frame, text="Align parallel", variable=boundary_mode, value="p", command=send_boundary_mode)
+rb_parallel.grid(row=0, column=1, sticky="w")
 
 
 window.mainloop()

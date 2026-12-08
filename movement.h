@@ -44,8 +44,7 @@ double normalize_angle(double angle);
 
 /*
  * Moves the robot forward for a certain distance based on centimeters parameter.
- * You can pass decimal distance, like 25.6 centimeters. To move backwards, pass negative distance with negative wheelsSpeed.
- * Every loop tick check bumpers + 4 cliff sensors, and stops immediately returning why it stopped.
+ * You can pass decimal distance, like 25.6 centimeters. To move backwards, pass negative distance
  */
 MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed, char safeMovement);
 
@@ -54,6 +53,25 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * pass a positive wheelsSpeed since distance is always >= 0.
  */
 MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char safeMovement);
+
+/*
+ * Turns so the robot's rear faces a global (x, y) point, then reverses straight to it.
+ * Pass a positive wheelsSpeed. No sensor checks while reversing.
+ */
+MoveStatus reverseToPoint(oi_t *sensor_data, Point target, short wheelsSpeed);
+
+/*
+ * MoveStatus helpers
+ */
+char moveStatus_isBoundary(MoveStatus status);
+char moveStatus_isHole(MoveStatus status);
+char moveStatus_isBump(MoveStatus status);
+char* moveStatus_toString(MoveStatus status);
+
+/*
+ * Sends the robot pose to the GUI
+ */
+void uart_send_robot_state(State* state);
 
 
 /*

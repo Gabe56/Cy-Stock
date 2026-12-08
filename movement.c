@@ -26,23 +26,64 @@
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
 State robotPose = {90.0, PI / 2.0, {0, 0}};
-char str[128];
+static char str[128];  
+
 
 void uart_send_robot_state(State* state) {
     sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
     uart_send_str(str);
 }
 
-/*
- * Single definition of "this cliff sensor is on the boundary tape/over a hole".
- */
-static char onTape(int signal) {
 
-    return get_color(signal) == WHITE;
+static char onTape(int signal) {
+    cliff_color color = get_color(signal);
+    return color == WHITE || color == YELLOW;
 }
 
 static char isHole(int signal) {
     return get_color(signal) == BLACK;
+}
+
+
+static void cliff_copy_from(oi_t *sensor_data) {
+    cliff_fr = sensor_data->cliffFrontRightSignal;
+    cliff_r  = sensor_data->cliffRightSignal;
+    cliff_fl = sensor_data->cliffFrontLeftSignal;
+    cliff_l  = sensor_data->cliffLeftSignal;
+}
+
+
+char moveStatus_isBoundary(MoveStatus status) {
+    return status == CLIFF_BOUNDARY_L  || status == CLIFF_BOUNDARY_FL ||
+           status == CLIFF_BOUNDARY_FR || status == CLIFF_BOUNDARY_R;
+}
+
+char moveStatus_isHole(MoveStatus status) {
+    return status == CLIFF_HOLE_L  || status == CLIFF_HOLE_FL ||
+           status == CLIFF_HOLE_FR || status == CLIFF_HOLE_R;
+}
+
+char moveStatus_isBump(MoveStatus status) {
+    return status == HIT_BUMP_L || status == HIT_BUMP_R || status == HIT_BUMP_MID;
+}
+
+char* moveStatus_toString(MoveStatus status) {
+    switch (status) {
+        case MOVE_SUCCESS:      return "MOVE_SUCCESS";
+        case HIT_BUMP_L:        return "LEFT_BUMP";
+        case HIT_BUMP_R:        return "RIGHT_BUMP";
+        case HIT_BUMP_MID:      return "MIDDLE_BUMP";
+        case CLIFF_BOUNDARY_L:  return "BOUNDARY_L";
+        case CLIFF_BOUNDARY_FL: return "BOUNDARY_FL";
+        case CLIFF_BOUNDARY_FR: return "BOUNDARY_FR";
+        case CLIFF_BOUNDARY_R:  return "BOUNDARY_R";
+        case CLIFF_HOLE_L:      return "HOLE_L";
+        case CLIFF_HOLE_FL:     return "HOLE_FL";
+        case CLIFF_HOLE_FR:     return "HOLE_FR";
+        case CLIFF_HOLE_R:      return "HOLE_R";
+        case MOVE_ABORTED_UART: return "MOVE_ABORTED_UART";
+        default:                return "UNKNOWN_STATUS";
+    }
 }
 
 
@@ -81,164 +122,11 @@ void robotPose_update(double dist_delta, double angle_delta) {
 
 
 /*
- * Robot aquires pose perpendicular to the boundary of the testing filed, then it calculates
- * RobotPose with necessary heading and point, so that the robot can reach parallel trajectory.
- */
-// !!! 1 DEGREE ANGLE TURN VERSION !!!
-//struct RobotPose getParallelTrajectory(oi_t *sensor_data) {
-//    char perpendicular_pose = 0;    // Indicates if the robot has achieved perpendicular state.
-//    cliff_values cliff_colors;      // Tracks detected colors after each cliff_status() call
-//    int turn_direction = 1;         // 1 for counter-clockwise (positive rotation), -1 for clockwise rotation (decreasing angles).
-//    int attempts = 0;               // So we don't align forever.
-//    double align_pullup_cm = 1.5;   // Needs to be tunned.
-//
-//    // Loop until the robot passes perpendicular state test.
-//    while (!perpendicular_pose && attempts < 6) {
-//        // 0) Increase attempt.
-//        attempts++;
-//
-//        // 1) Read cliff sensors.
-//        cliff_update(sensor_data);
-//        robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
-//        cliff_colors = cliff_status();
-//
-//        // 2) Decide where to turn based on the sensors values that are WHITE.
-//
-//        // a. The cybot is already somewhat perpendicular.
-//        if (cliff_colors.front_left == WHITE && cliff_colors.front_right == WHITE && cliff_colors.left != WHITE && cliff_colors.right != WHITE) {
-//            perpendicular_pose = perpendicular_test(sensor_data);
-//            continue;
-//        }
-//        // b. The cybot's left cliff sensors see WHITE.
-//        else if (cliff_colors.front_left == WHITE || cliff_colors.left == WHITE) {
-//            turn_direction = 1;     // If left side is triggered, then cybot has to rotate counter-clockwise.
-//        }
-//        // c. The cybot's right cliff sensors see WHITE.
-//        else if (cliff_colors.front_right == WHITE || cliff_colors.right == WHITE) {
-//            turn_direction = -1;    // If right side is triggered, then cybot to rotate clockwise (negative angle).
-//        }
-//        // d. Not touching tape. Move forward safly to find the edge again.
-//        else {
-//            moveForward(sensor_data, 15.0, 50, 1);
-//            continue;
-//        }
-//
-//        // 3) Pull up a little so to front sensors can overlap the tape when cybot spins in place.
-//        moveForward(sensor_data, align_pullup_cm, 50, 0);
-//        cliff_update(sensor_data);
-//        cliff_colors = cliff_status();
-//
-//        // 4) Turn while both front sensors are not WHITE and both side sensors are not WHITE.
-//        int degrees_turned = 0;     // So we don't turn forever.
-//        while (!(cliff_colors.front_left == WHITE && cliff_colors.front_right == WHITE && cliff_colors.left != WHITE && cliff_colors.right != WHITE) && degrees_turned < 90) {
-//
-//            // Turn 1 degree at a time.
-//            turnDegrees(sensor_data, turn_direction);
-//            degrees_turned++;
-//
-//            // Update cliff sensor data.
-//            cliff_update(sensor_data);
-//            cliff_colors = cliff_status();
-//        }
-//
-//        // 5) At this point only two front cliff sensors see WHITE. Time to conduct perpendicular test.
-//        perpendicular_pose = perpendicular_test(sensor_data);
-//    }
-//
-//    // 6) Calculate robot pose where cybot achieves parallel trajectory.
-//    double backup_dist = 40.0;      // Desired distance from boundary wall (cm)
-//
-//    double new_x = robotPose.point.x - backup_dist * cos(robotPose.heading_rad);
-//    double new_y = robotPose.point.y - backup_dist * sin(robotPose.heading_rad);
-//
-//    double parallel_deg = normalize_angle(robotPose.heading_deg - 90.0);
-//    double parallel_rad = parallel_deg * (PI / 180.0);
-//
-//    struct RobotPose parallel_pose = {parallel_deg, parallel_rad, {new_x, new_y}};
-//    return parallel_pose;
-//}
-
-// !!! Continious turn version !!!
-// struct RobotPose getParallelTrajectory(oi_t *sensor_data) {
-//     char perpendicular_pose = 0;    // Indicates if the robot has achieved perpendicular state.
-//     cliff_values cliff_colors;      // Tracks detected colors after each cliff_status() call
-//     int turn_direction = 1;         // 1 for counter-clockwise (positive rotation), -1 for clockwise rotation (decreasing angles).
-//     int attempts = 0;               // So we don't align forever.
-//     double align_pullup_cm = 1;     // Needs to be tunned.
-
-//     // Loop until the robot passes perpendicular state test.
-//     while (!perpendicular_pose && attempts < 6) {
-//         // 0) Increase attempt.
-//         attempts++;
-
-//         // 1) Read cliff sensors.
-//         cliff_update(sensor_data);
-//         robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
-//         cliff_colors = cliff_status();
-
-//         // 2) Decide where to turn based on the sensors values that are WHITE.
-
-//         // a. The cybot is already somewhat perpendicular.
-//         if (cliff_colors.front_left == WHITE && cliff_colors.front_right == WHITE && cliff_colors.left != WHITE && cliff_colors.right != WHITE) {
-//             perpendicular_pose = perpendicular_test(sensor_data);
-//             continue;
-//         }
-//         // b. The cybot's left cliff sensors see WHITE.
-//         else if (cliff_colors.front_left == WHITE || cliff_colors.left == WHITE) {
-//             turn_direction = 1;     // If left side is triggered, then cybot has to rotate counter-clockwise.
-//         }
-//         // c. The cybot's right cliff sensors see WHITE.
-//         else if (cliff_colors.front_right == WHITE || cliff_colors.right == WHITE) {
-//             turn_direction = -1;    // If right side is triggered, then cybot to rotate clockwise (negative angle).
-//         }
-//         // d. Not touching tape. Move forward safly to find the edge again.
-//         else {
-//             moveForward(sensor_data, 15.0, 50, 1);
-//             continue;
-//         }
-
-//         // 3) Pull up a little so to front sensors can overlap the tape when cybot spins in place.
-//         timer_waitMillis(2000); // Debug
-//         moveForward(sensor_data, align_pullup_cm, 30, 0);
-//         cliff_update(sensor_data);
-//         robotPose_update(sensor_data->distance / 10.0, sensor_data->angle);
-//         cliff_colors = cliff_status();
-
-//         // 4) Smooth turn up to 90 degrees until only both front sensors see WHITE.
-//         char aligned = 0;
-
-//         if (cliff_colors.front_left == WHITE && cliff_colors.front_right == WHITE && cliff_colors.left != WHITE && cliff_colors.right != WHITE) {
-//             aligned = 1;    // pull-up move already landed both front sensors on WHITE.
-//         } else {
-//             aligned = turnDegreesWithCliff(sensor_data, turn_direction * 90.0);
-//         }
-
-//         // 5) At this point only two front cliff sensors see WHITE. Time to conduct perpendicular test.
-//         if (aligned) {
-//             perpendicular_pose = perpendicular_test(sensor_data);
-//         }
-//     }
-
-//     // 6) Calculate robot pose where cybot achieves parallel trajectory.
-//     double backup_dist = 40.0;      // Desired distance from boundary wall (cm)
-
-//     double new_x = robotPose.point.x - backup_dist * cos(robotPose.heading_rad);
-//     double new_y = robotPose.point.y - backup_dist * sin(robotPose.heading_rad);
-
-//     double parallel_deg = normalize_angle(robotPose.heading_deg - 90.0);
-//     double parallel_rad = parallel_deg * (PI / 180.0);
-
-//     struct RobotPose parallel_pose = {parallel_deg, parallel_rad, {new_x, new_y}};
-//     return parallel_pose;
-// }
-
-
-/*
  * Parallel alignment
  */
 typedef enum {
     MEAS_OK,        // Both front sensors crossed or the gap was capped
-    MEAS_STEEP,     // A side sensor touched first: approach angle > ~45 deg. err_deg is a coarse turn.
+    MEAS_STEEP,     // A side sensor touched first
     MEAS_FAIL       // Bump, hole or no tape found.
 } MeasResult;
 
@@ -444,15 +332,41 @@ char perpendicular_test(oi_t *sensor_data) {
 }
 
 
+static MoveStatus checkHazards(oi_t *sensor_data) {
+    // Cliff Left: Boundary or hole?
+    if (onTape(sensor_data->cliffLeftSignal))       return CLIFF_BOUNDARY_L;
+    if (isHole(sensor_data->cliffLeftSignal))       return CLIFF_HOLE_L;
+
+    // Cliff Front Left: Boundary or hole?
+    if (onTape(sensor_data->cliffFrontLeftSignal))  return CLIFF_BOUNDARY_FL;
+    if (isHole(sensor_data->cliffFrontLeftSignal))  return CLIFF_HOLE_FL;
+
+    // Cliff Front Right: Boundary or hole?
+    if (onTape(sensor_data->cliffFrontRightSignal)) return CLIFF_BOUNDARY_FR;
+    if (isHole(sensor_data->cliffFrontRightSignal)) return CLIFF_HOLE_FR;
+
+    // Cliff Right: Boundary or hole?
+    if (onTape(sensor_data->cliffRightSignal))      return CLIFF_BOUNDARY_R;
+    if (isHole(sensor_data->cliffRightSignal))      return CLIFF_HOLE_R;
+
+    // Bumpers
+    if (sensor_data->bumpRight && sensor_data->bumpLeft) return HIT_BUMP_MID;
+    if (sensor_data->bumpRight)                          return HIT_BUMP_R;
+    if (sensor_data->bumpLeft)                           return HIT_BUMP_L;
+
+    return MOVE_SUCCESS;
+}
+
+
 /*
  * Moves the robot forward for a certain distance based on centimeters parameter.
  * You can pass decimal distance, like 25.6 centimeters.
  * To move backwards, pass negative distance with negative wheelsSpeed.
- * TO-DO: Every loop tick check bumpers + all 4 cliff sensors and stops immediately returning why it stopped.
  */
 MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed, char safeMovement) {
     double traveled = 0;    // This accumulates how much the Roomba has traveled during current function call.
     double distanceMillimeters = distanceCentimeters * 10.0;
+    MoveStatus hazard;
 
     oi_setWheels(wheelsSpeed, wheelsSpeed);
 
@@ -474,73 +388,14 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 
             // if safeMovement is enabled
             if (safeMovement) {
-                cliff_update(sensor_data);
+                // Report cliff color changes to the GUI
+                cliff_copy_from(sensor_data);
                 cliff_check_changes();
-                // Cliff Left: Boundary or hole?
-                if (onTape(sensor_data->cliffLeftSignal)) {
-                    oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return CLIFF_BOUNDARY_L;
 
-                } else if (isHole(sensor_data->cliffLeftSignal)) {
+                hazard = checkHazards(sensor_data);
+                if (hazard != MOVE_SUCCESS) {
                     oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return CLIFF_HOLE_L;
-
-                // Cliff Front Left: Boundary or hole?
-                } else if (onTape(sensor_data->cliffFrontLeftSignal)) {
-                    oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return CLIFF_BOUNDARY_FL;
-
-                } else if (isHole(sensor_data->cliffFrontLeftSignal)) {
-                    oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return CLIFF_HOLE_FL;
-
-                // Cliff Front Right: Boundary or hole?
-                } else if (onTape(sensor_data->cliffFrontRightSignal)) {
-                    oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return CLIFF_BOUNDARY_FR;
-
-                } else if (isHole(sensor_data->cliffFrontRightSignal)) {
-                    oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return CLIFF_HOLE_FR;
-
-                // Cliff Right: Boundary or hole?
-                } else if (onTape(sensor_data->cliffRightSignal)) {
-                    oi_setWheels(0, 0);
-                    return CLIFF_BOUNDARY_R;
-                } else if (isHole(sensor_data->cliffRightSignal)) {
-                    oi_setWheels(0, 0);
-                    moveForward(sensor_data, -5, -100, 1);
-
-                    return CLIFF_HOLE_R;
-                // Right bumper has triggered
-                } else if(sensor_data->bumpRight && sensor_data->bumpLeft){
-                    oi_setWheels(0, 0);
-                    sprintf(str, "MIDDLE_BUMP");
-                    uart_send_str(str);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return HIT_BUMP_MID;
-
-                } else if (sensor_data->bumpRight) {
-                    oi_setWheels(0, 0);
-                    sprintf(str, "RIGHT_BUMP");
-                    uart_send_str(str);
-                    moveForward(sensor_data, -5, -100, 1);
-                    return HIT_BUMP_R;
-
-                // Left bumper has triggered
-                } else if (sensor_data->bumpLeft) {
-                    oi_setWheels(0, 0);
-                    sprintf(str, "LEFT_BUMP");
-                    uart_send_str(str);
-                    moveForward(sensor_data, -5, -100, 1);
-
-                    return HIT_BUMP_L;
+                    return hazard;
                 }
             }
 
@@ -604,6 +459,33 @@ MoveStatus moveToPoint(oi_t *sensor_data, Point target, short wheelsSpeed, char 
 
     // Drive to the target point and return status of the movement.
     return moveForward(sensor_data, distance, wheelsSpeed, safeMovement);
+}
+
+
+/*
+ * Backs up to a global (x, y) target point: turns so the robot's REAR faces the target, then
+ * reverses straight to it. Used to leave the wall onto the parallel track without a 180 deg turn.
+ * Pass a positive wheelsSpeed. Reversing has no sensor checks (no rear cliff sensors).
+ */
+MoveStatus reverseToPoint(oi_t *sensor_data, Point target, short wheelsSpeed) {
+    double dx = target.x - robotPose.pos.x;
+    double dy = target.y - robotPose.pos.y;
+    double distance = sqrt((dx * dx) + (dy * dy));
+    double away_heading;
+
+    if (distance < 1.0) {
+        return MOVE_SUCCESS;
+    }
+
+    if (wheelsSpeed < 0) {
+        wheelsSpeed = -wheelsSpeed;
+    }
+
+    // Heading that points the robot's front AWAY from the target.
+    away_heading = normalize_angle(atan2(dy, dx) * (180.0 / PI) + 180.0);
+    turnGlobalHeading(sensor_data, away_heading);
+
+    return moveForward(sensor_data, -distance, -wheelsSpeed, 0);
 }
 
 
@@ -723,7 +605,7 @@ char turnDegreesWithCliff(oi_t *sensor_data, double desiredAngle) {
     // value as at this point it does not impact the direction of our turn.
     while (fabs(totalAngle) < desiredAngle_abs) {
         oi_update(sensor_data);
-        cliff_update();
+        cliff_copy_from(sensor_data);   // was cliff_update() with no argument: oi_update on a garbage pointer.
 
         // Update robot's heading.
         robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);

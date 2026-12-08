@@ -14,6 +14,64 @@ int new_shelf = 0;
 Shelf detected_shelf;
 char str[128];
 
+#define RECOVERY_BACKUP_CM     5.0    // How far to back away after a hole, a bump, or a boundary to move_back.
+#define RECOVERY_BACKUP_SPEED  100 
+
+/*
+ * What to do when a movement stops on the boundary tape.
+ */
+typedef enum {
+    BOUNDARY_BACK_UP,           // Just back away from the tape.
+    BOUNDARY_ALIGN_PARALLEL     // Square up to the wall
+} BoundaryAction;
+
+// Default boundary behavior.
+BoundaryAction boundary_action = BOUNDARY_ALIGN_PARALLEL;
+
+
+/*
+ * Decides what to do after a movement stopped.
+ */
+void handleMoveStatus(oi_t *sensor_data, MoveStatus status, BoundaryAction on_boundary) {
+    State parallel_pose;
+
+    if (status == MOVE_SUCCESS || status == MOVE_ABORTED_UART) {
+        return;
+    }
+
+    sprintf(str, "Stopped: %s", moveStatus_toString(status));
+    uart_send_str(str);
+
+    if (moveStatus_isBoundary(status) && on_boundary == BOUNDARY_ALIGN_PARALLEL) {
+        if (getParallelTrajectory(sensor_data, &parallel_pose)) {
+            // Robot faces the wall: reverse straight back onto the track, then turn along the wall.
+            reverseToPoint(sensor_data, parallel_pose.pos, RECOVERY_BACKUP_SPEED);
+            turnGlobalHeading(sensor_data, parallel_pose.heading_deg);
+            uart_send_str("Parallel to wall");
+        } else {
+            // Alignment failed, get off the tape.
+            moveForward(sensor_data, -RECOVERY_BACKUP_CM, -RECOVERY_BACKUP_SPEED, 0);
+            uart_send_str("Alignment failed: backed up");
+        }
+    } else {
+        // Boundary in BACK_UP mode.
+        moveForward(sensor_data, -RECOVERY_BACKUP_CM, -RECOVERY_BACKUP_SPEED, 0);
+    }
+
+    uart_send_robot_state(robot_state);
+}
+
+
+/*
+ * GUI reset, sends 'r'
+ */
+void resetRobotPose(void) {
+    robotPose.heading_deg = 90.0;
+    robotPose.heading_rad = M_PI / 2.0;
+    robotPose.pos.x = 0.0;
+    robotPose.pos.y = 0.0;
+}
+
 
 
 void classification_calibrate() {
@@ -63,13 +121,30 @@ int main() {
         char byte = uart_receive();
         //manual movement
         if(byte == 'w'){
-          moveForward(sensor_data, 10, 100, 1);
+          MoveStatus status = moveForward(sensor_data, 10, 100, 1);
+          handleMoveStatus(sensor_data, status, boundary_action);   // back up / align
           uart_send_robot_state(robot_state);
         }
         if(byte == 's'){
-          moveForward(sensor_data, -10, -100, 1);
+          MoveStatus status = moveForward(sensor_data, -10, -100, 1);
+          handleMoveStatus(sensor_data, status, boundary_action);
           uart_send_robot_state(robot_state);
         }
+        if(byte == 'r'){
+          resetRobotPose();
+          uart_send_robot_state(robot_state);
+        }
+
+        // Boundary mode
+        if(byte == 'b'){
+          boundary_action = BOUNDARY_BACK_UP;
+          uart_send_str("Boundary mode: BACK_UP");
+        }
+        if(byte == 'p'){
+          boundary_action = BOUNDARY_ALIGN_PARALLEL;
+          uart_send_str("Boundary mode: PARALLEL");
+        }
+        
         if(byte == 'a'){
           turnDegrees(sensor_data, 15);
           uart_send_robot_state(robot_state);
