@@ -79,7 +79,7 @@ void send_cliff_color(cliff_color color, const char* sensor){
     const char* color_name;
 
     switch(color){
-        case Black:
+        case BLACK:
             color_name = "BLACK";
             break;
         case WHITE:
