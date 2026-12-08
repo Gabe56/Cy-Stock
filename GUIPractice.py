@@ -120,7 +120,7 @@ def add_detected_object(x, y, width, object_type):
 def add_cliff_detection(x,y,sensor, color):
     tolerance = 2
 
-    for old_x, old_y, old_color in cliff_detections:
+    for old_x, old_y, old_sensor, old_color in cliff_detections:
         seperation = np.hypot(x-old_x, y-old_y)
 
         if seperation < tolerance and color == old_color:
@@ -497,7 +497,7 @@ def plot_detected_objects():
     cartesian_ax.set_aspect("equal", adjustable="box")
     cartesian_ax.xaxis.set_major_locator(MultipleLocator(25))
     cartesian_ax.yaxis.set_major_locator(MultipleLocator(25))
-    cartesian_ax.scatter(start_position[0], start_position[1], color="yellow", marker="s", s=150, label="Start Position (0,0)", zorder=5)
+    cartesian_ax.scatter(start_position[0], start_position[1], color="yellow", marker="s", s=1000, label="Start Position (0,0)", zorder=5)
     cartesian_ax.grid(True)
 
     # Plot the CyBot
@@ -543,7 +543,7 @@ def plot_detected_objects():
 
     cartesian_ax.autoscale_view()
     cartesian_ax.margins(0.15)
-    cartesian_ax.legend()
+    cartesian_ax.legend(markerscale=0.3)
     cartesian_canvas.draw_idle()
 
 
@@ -641,7 +641,7 @@ txt_out.tag_config("FULL", foreground="green")
 lbl_cartesian = tk.Label(center_frame, text="Test Field Map", font=("Arial", 12, "bold"))
 lbl_cartesian.grid(row=0, column=0, pady=5)
 
-cartesian_fig = Figure(figsize=(5, 4), dpi=100)
+cartesian_fig = Figure(layout="constrained", figsize=(5, 4), dpi=100)
 cartesian_ax = cartesian_fig.add_subplot(111)
 
 cartesian_canvas = FigureCanvasTkAgg(cartesian_fig, master=center_frame)
