@@ -46,6 +46,14 @@ int main() {
     // classification_test();
     scanning_init(robot_state);
 //    cliff_calibrate(sensor_data);
+
+    // Load Jingle Bells song
+    char notes[] = {64, 64, 64, 64, 64, 64, 64, 67, 60, 62, 64};
+    char durations[] = {16, 16, 32, 16, 16, 32, 16, 16, 16, 16, 64};
+    oi_loadSong(0, 11, notes, durations);
+    oi_play_song(0);
+
+
     int prev_fr = 0;
     int prev_fl = 0;
     int prev_r = 0;
@@ -98,33 +106,8 @@ int main() {
             sprintf(str, "shelf at x: %.1f, y: %.1f, is classified at fullness: %s", detected_shelf.pos.x, detected_shelf.pos.y, fullness);
             uart_send_str(str);
             new_shelf = 0;
+            
         }
-
-
-
-        cliff_update(sensor_data);
-
-        cliff_values status = cliff_status();
-
-        if (status.front_right == BLACK && !prev_fr) {
-            uart_send_str("BLACK,FR\n");
-            }
-            prev_fr = (status.front_right == BLACK);
-
-        if (status.front_left == BLACK && !prev_fl) {
-            uart_send_str("BLACK,FL\n");
-            }
-            prev_fl = (status.front_left == BLACK);
-
-        if (status.right == BLACK && !prev_r) {
-            uart_send_str("BLACK,R\n");
-            }
-            prev_r = (status.right == BLACK);
-
-        if (status.left == BLACK && !prev_l) {
-            uart_send_str("BLACK,L\n");
-            }
-            prev_l = (status.left == BLACK);
 
     }
 }

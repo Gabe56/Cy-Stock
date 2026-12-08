@@ -37,6 +37,7 @@ void uart_send_robot_state(State* state) {
  * Single definition of "this cliff sensor is on the boundary tape/over a hole".
  */
 static char onTape(int signal) {
+
     return get_color(signal) == WHITE;
 }
 
@@ -473,6 +474,8 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 
             // if safeMovement is enabled
             if (safeMovement) {
+                cliff_update(sensor_data);
+                cliff_check_changes();
                 // Cliff Left: Boundary or hole?
                 if (onTape(sensor_data->cliffLeftSignal)) {
                     oi_setWheels(0, 0);

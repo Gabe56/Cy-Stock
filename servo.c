@@ -42,14 +42,18 @@
 //int servo_0 = 35000;
 
 // bot 3
-#define servo_calibration 152.127777778 // 34848 - 7465 / 180
+//#define servo_calibration 152.127777778 // 34848 - 7465 / 180
+//
+//int servo_180 = 34848;
+//int servo_135 = 27986;
+//int servo_90 = 21016;
+//int servo_45 = 14262;
+//int servo_0 = 7400;
 
-int servo_180 = 34848;
-int servo_135 = 27986;
-int servo_90 = 21016;
-int servo_45 = 14262;
-int servo_0 = 7400;
-
+//bot 28
+#define servo_calibration 149.0444444
+int servo_180 = 33628;
+int servo_0 = 6800;
 
 //
 //int servo_conversion  (int value){

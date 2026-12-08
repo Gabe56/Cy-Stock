@@ -23,4 +23,4 @@ void cliff_update();
 void cliff_init(oi_t* interface);
 cliff_values cliff_status();
 cliff_color get_color(int value);
-
+void cliff_check_changes();
