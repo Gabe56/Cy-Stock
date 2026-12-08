@@ -18,14 +18,20 @@ detected_objects = []
 object_colors = {"EDGE":"blue", "OTHER":"black"}
 
 cliff_detections = []
-cliff_colors = {"FR": "black", "FL": "black", "R": "black", "L": "black"}
+cliff_colors = {"BLACK":"black", "WHITE":"white"}
 sensor = "RANDOM"
-cliff_sensor_positions = {"FR": (4, 15), "FL": (-4, 15), "R": (15, 8), "L": (-15, 8)}
+cliff_sensor_positions = {"FR": (4, 15), "FL": (-4, 15), "R": (13, 8), "L": (-13, 8)}
+
+bump_detected = []
+bump_direction = {"RIGHT":"right", "LEFT":"left", "MIDDLE":"middle"}
+bump_sensor = None
+bump_sensor_positions = {"R":(17, 12), "M":(0, 17), "L":(-17, 12)}
 
 cybot_x = 0.0
 cybot_y = 0.0
 cybot_orientation = 90.0
 cybot_positions = [(0.0, 0.0)]
+start_position = (0,0)
 
 # Scan data storage
 scan_angles = []
@@ -106,16 +112,21 @@ def add_detected_object(x, y, width, object_type):
     detected_objects.append((x, y, width, object_type))
 
 
-def add_cliff_detection(x,y,sensor):
-    tolerance = 3
+#def add_bump_detection(x,y,bump_sensor, bump_direction):
 
-    for old_x, old_y, old_sensor in cliff_detections:
+
+
+
+def add_cliff_detection(x,y,sensor, color):
+    tolerance = 2
+
+    for old_x, old_y, old_color in cliff_detections:
         seperation = np.hypot(x-old_x, y-old_y)
 
-        if seperation < tolerance:
+        if seperation < tolerance and color == old_color:
             return
 
-    cliff_detections.append((x,y,sensor))
+    cliff_detections.append((x,y,sensor, color))
     
 
 
@@ -163,32 +174,46 @@ def receive_cybot_data():
             continue
 
 
-        if line == "AUTO_ON": ####### currently uses these variable, will need to match or change them in c code
-            auto_mode = True
-            mode_change_loading = False
-            update_button_states()
-            txt_out.insert(tk.END, "Autonomous mode enabled\n")
-            continue
+        #if line == "AUTO_ON": ####### currently uses these variable, will need to match or change them in c code
+            #auto_mode = True
+            #mode_change_loading = False
+            #update_button_states()
+            #txt_out.insert(tk.END, "Autonomous mode enabled\n")
+            #continue
 
-        if line == "AUTO_OFF":
-            auto_mode = False
-            receiving_scan = False
-            mode_change_loading = False
-            update_button_states()
-            txt_out.insert(tk.END, "Manual mode enabled\n")
+        #if line == "AUTO_OFF":
+            #auto_mode = False
+            #receiving_scan = False
+            #mode_change_loading = False
+            #update_button_states()
+            #txt_out.insert(tk.END, "Manual mode enabled\n")
+            #continue
+
+
+        if line.startswith("SHELF,"):
+            fields = line.split(",")
+            full_state = fields[1].strip().upper()
+
+            if full_state in ("EMPTY", "HALF", "FULL"):
+                txt_out.insert(tk.END, f"Shelf Classification: {full_state}\n\n", full_state)
             continue
 
 
         # cliff sensor data
-        if line.startswith("BLACK,"):
+        if line.startswith(("BLACK,", "WHITE,", "OTHER,")):
             fields = line.split(",")
+            color = fields[0].strip().upper()
             sensor = fields[1].strip().upper()
 
             if sensor in cliff_sensor_positions:
-                x, y = get_cliff_sensor_position(sensor)
-                add_cliff_detection(x, y, sensor)
 
-                txt_out.insert(tk.END, f"Cliff detected: {sensor} at ({x:.1f}, {y:.1f})\n")
+                if color == "OTHER":
+                    continue
+                
+                x, y = get_cliff_sensor_position(sensor)
+                add_cliff_detection(x, y, sensor, color)
+
+                txt_out.insert(tk.END, f"{color} cliff detected: {sensor} at ({x:.1f}, {y:.1f})\n")
                 map_updated = True
 
             continue
@@ -224,6 +249,7 @@ def receive_cybot_data():
                         continue
                     
                     add_detected_object(x, y, width, object_type)
+                    txt_out.insert(tk.END, f"Object Classification: {object_type}\n" f"Position: ({x:.1f}, {y:.1f}) cm\n" f"Width: {width:.1f} cm\n\n")
 
                     if not receiving_scan:
                         plot_detected_objects()
@@ -250,6 +276,7 @@ def receive_cybot_data():
                         continue
 
                     target_position = (x_move, y_move)
+
 
                     plot_detected_objects()
 
@@ -304,6 +331,39 @@ def send_command(command):
         txt_out.insert(tk.END, "Send failed\n")
         return False
 
+'''
+# Send destination coordinates to the CyBot
+def send_target_position():
+    global target_position
+
+    if cybot_socket is None:
+        return
+
+    if receiving_scan or auto_mode or mode_change_loading:
+        return
+
+    try:
+        command = txt_edit.get("1.0", tk.END).strip()
+        command = command.strip("()")
+        x, y = map(float, command.split(","))
+
+        if not np.isfinite([x, y]).all():
+            raise ValueError
+
+        x = round(x, 1)
+        y = round(y, 1)
+
+        if send_command(f"GOTO,{x:.1f},{y:.1f}\n"):
+            target_position = (x, y)
+            txt_out.insert(tk.END, f"Target requested: ({x:.1f}, {y:.1f}) cm\n")
+            plot_detected_objects()
+            txt_edit.delete("1.0", tk.END)
+
+    except ValueError:
+        txt_out.insert(tk.END, "Invalid coordinate. Enter (x,y)\n")
+
+    txt_out.see(tk.END)
+'''
 
 def update_button_states():
 
@@ -337,23 +397,24 @@ def update_button_states():
         scan_state = tk.NORMAL
         reset_state = tk.NORMAL
 
+    #btn_goto.config(state=manual_state)
     btn_forward.config(state=manual_state)
     btn_backward.config(state=manual_state)
     btn_turn_left.config(state=manual_state)
     btn_turn_right.config(state=manual_state)
 
-    btn_auto.config(state=auto_state)
+    #btn_auto.config(state=auto_state)
     btn_plot.config(state=scan_state)
     btn_reset.config(state=reset_state)
 
-    if mode_change_loading:
-        btn_auto.config(text="Switching Modes...")
-    elif auto_mode:
-        btn_auto.config(text="Stop Auto Mode")
-    else:
-        btn_auto.config(text="Start Auto Mode")
+    #if mode_change_loading:
+        #btn_auto.config(text="Switching Modes...")
+    #elif auto_mode:
+        #btn_auto.config(text="Stop Auto Mode")
+    #else:
+        #btn_auto.config(text="Start Auto Mode")
 
-
+'''
 #Autonomous mode
 def toggle_auto_mode():
     global mode_change_loading
@@ -372,7 +433,7 @@ def toggle_auto_mode():
         update_button_states()
 
     txt_out.see(tk.END)
-
+'''
 # Read the data sent from the cybot
 def send_scan():
     global receiving_scan, target_position
@@ -413,6 +474,18 @@ def zoom_polar_plot(event):
     ax.set_rmax(ax.get_rmax() * scale_factor)
     canvas.draw_idle()
 
+def display_cursor_coords(event):
+    if event.inaxes == cartesian_ax:
+        x = event.xdata
+        y = event.ydata
+
+        lbl_cursor.config(text=f"({x:.1f}, {y:.1f}) cm")
+    else:
+        lbl_cursor.config(text=f"--")
+
+
+
+
 # Plot objects detected 
 def plot_detected_objects():
     cartesian_ax.clear()
@@ -424,6 +497,7 @@ def plot_detected_objects():
     cartesian_ax.set_aspect("equal", adjustable="box")
     cartesian_ax.xaxis.set_major_locator(MultipleLocator(25))
     cartesian_ax.yaxis.set_major_locator(MultipleLocator(25))
+    cartesian_ax.scatter(start_position[0], start_position[1], color="yellow", marker="s", s=150, label="Start Position (0,0)", zorder=5)
     cartesian_ax.grid(True)
 
     # Plot the CyBot
@@ -454,9 +528,12 @@ def plot_detected_objects():
         cartesian_ax.text(0.5, 0.5, "No objects detected", transform=cartesian_ax.transAxes, ha="center")
 
     # Plot cliff sensor detections
-    for i, (x, y, sensor) in enumerate(cliff_detections):
-        cartesian_ax.scatter(x, y,color="black",marker="X",s=100, zorder=5, label="Cliff detected" if i == 0 else None)
+    displayed_colors = set()
+    for x, y, sensor, color in cliff_detections:
+        plot_color = cliff_colors[color]
+        cartesian_ax.scatter(x, y,color=plot_color,edgecolor="black", marker="X",s=100, zorder=5, label="Cliff detected" if color not in displayed_colors else None)
         cartesian_ax.annotate(sensor,(x, y),xytext=(5, 5),textcoords="offset points",fontsize=8, zorder=7)
+        displayed_colors.add(color)
 
     # Plot where the CyBot will go
     if target_position is not None:
@@ -537,8 +614,10 @@ txt_edit.grid(row=1, column=0, sticky="ew", pady=5)
 btn_connect = tk.Button(left_frame, text="Connect to CyBot", command=connect_to_cybot)
 btn_connect.grid(row=2, column=0, sticky="ew", pady=5)
 
-btn_auto = tk.Button(left_frame, text="Start Auto Mode", command=toggle_auto_mode, state=tk.DISABLED)
-btn_auto.grid(row=3, column=0, sticky="ew", pady=5)
+#btn_goto = tk.Button(left_frame, text="Go To Coordinate", command=send_target_position, state=tk.DISABLED)
+#btn_goto.grid(row=3, column=0, sticky="ew", pady=5)
+#btn_auto = tk.Button(left_frame, text="Start Auto Mode", command=toggle_auto_mode, state=tk.DISABLED)
+#btn_auto.grid(row=3, column=0, sticky="ew", pady=5)
 
 # Scan button
 btn_plot = tk.Button(left_frame, text="Scan", command=send_scan, state=tk.DISABLED)
@@ -553,6 +632,10 @@ lbl_txt_out.grid(row=8, column=0, sticky="w", pady=5)
 txt_out = tk.Text(left_frame, height=30, width=30)
 txt_out.grid(row=9, column=0, sticky="nsew", pady=5)
 
+txt_out.tag_config("EMPTY", foreground="red")
+txt_out.tag_config("HALF", foreground="orange")
+txt_out.tag_config("FULL", foreground="green")
+
 
 # Middle Frame, used for cartesian map
 lbl_cartesian = tk.Label(center_frame, text="Test Field Map", font=("Arial", 12, "bold"))
@@ -563,6 +646,13 @@ cartesian_ax = cartesian_fig.add_subplot(111)
 
 cartesian_canvas = FigureCanvasTkAgg(cartesian_fig, master=center_frame)
 cartesian_canvas.get_tk_widget().grid(row=1, column=0, sticky="nsew", padx=5, pady=5)
+
+# Displays cursor coordinates
+lbl_cursor = tk.Label(center_frame, text="Cursor: --")
+lbl_cursor.grid(row=2, column=0, sticky="w", padx=5, pady=5)
+
+# Updates coordinates when the cursor moves
+cartesian_canvas.mpl_connect("motion_notify_event", display_cursor_coords)
 
 plot_detected_objects()
 
@@ -593,13 +683,13 @@ movement_frame.grid(row=6, column=0, pady=5)
 btn_forward = tk.Button(movement_frame, text="Forward (10cm)", command=forward)
 btn_forward.grid(row=0, column=1)
 
-btn_turn_left = tk.Button(movement_frame, text="Left (90)", command=turn_left)
+btn_turn_left = tk.Button(movement_frame, text="Left (15)", command=turn_left)
 btn_turn_left.grid(row=1, column=0)
 
 btn_backward = tk.Button(movement_frame, text="Backward (-10cm)", command=backward)
 btn_backward.grid(row=1, column=1)
 
-btn_turn_right = tk.Button(movement_frame, text="Right (90)", command=turn_right)
+btn_turn_right = tk.Button(movement_frame, text="Right (15)", command=turn_right)
 btn_turn_right.grid(row=1, column=2)
 
 update_button_states()
