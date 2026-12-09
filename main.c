@@ -103,6 +103,7 @@ int main() {
     oi_init(sensor_data);
     // classification_test();
     scanning_init(robot_state);
+    //oi_setMotorCalibration(1.22, 1.0);
 //    cliff_calibrate(sensor_data);
 
     // Load Jingle Bells song
