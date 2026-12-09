@@ -18,10 +18,16 @@
 //#define C 7.80083
 
 // bot 3
-#define A 160.31168
-#define B -0.00201597
-#define C 8.26176
+//#define A 160.31168
+//#define B -0.00201597
+//#define C 8.26176
 #define IR_SAMPLE_TIMES 8
+
+//bot 11
+#define A 158.22988
+#define B -0.002027
+#define C 8.2486
+
 
 extern volatile int button_event;
 extern volatile int button_num;
