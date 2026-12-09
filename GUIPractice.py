@@ -356,8 +356,7 @@ def plot_detected_objects():
     cartesian_ax.set_aspect("equal", adjustable="box")
     cartesian_ax.xaxis.set_major_locator(MultipleLocator(10))
     cartesian_ax.yaxis.set_major_locator(MultipleLocator(10))
-    start_position = (cybot_x, cybot_y)
-    cartesian_ax.scatter(start_position[0], start_position[1], color="yellow", marker="s", s=1000, label="Start Position (0,0)", zorder=5)
+    cartesian_ax.scatter(0,0, color="yellow", marker="s", s=1000, label="Start Position (0,0)", zorder=5)
     cartesian_ax.grid(True)
 
     # Plot the CyBot
@@ -388,6 +387,7 @@ def plot_detected_objects():
         cartesian_ax.text(0.5, 0.5, "No objects detected", transform=cartesian_ax.transAxes, ha="center")
 
     # Plot cliff sensor detections
+    displayed_colors = set()
     for x, y, sensor, color in cliff_detections:
         plot_color = cliff_colors[color]
         cartesian_ax.scatter(x, y,color=plot_color,edgecolor="black", marker="X",s=100, zorder=5, label="Cliff detected" if color not in displayed_colors else None)
