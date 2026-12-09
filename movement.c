@@ -22,7 +22,7 @@
 #define ALIGN_SLOW_SPEED        30      // mm/s, later passes.
 #define ALIGN_TURN_SPEED        30      // mm/s per wheel for correction turns.
 #define ALIGN_SETTLE_MS         150     // Pause after each stop. 2000 for debugging.
-#define PARALLEL_BACKUP_CM      6.0    // How far to back away from the tape before turning onto the parallel track
+#define PARALLEL_BACKUP_CM      10.0    // How far to back away from the tape before turning onto the parallel track
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
 State robotPose = {90.0, PI / 2.0, {0, 0}};
