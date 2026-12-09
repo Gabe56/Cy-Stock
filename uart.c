@@ -8,6 +8,8 @@
 #include "uart.h"
 #include "Timer.h"
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
 char blocking_str_buf[21];
 int blocking_str_p = 0;

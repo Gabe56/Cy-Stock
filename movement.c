@@ -13,16 +13,16 @@
 // Boundary alignment tuning
 #define FRONT_CLIFF_SPACING_CM  12.7    // Left-right distance between front-left and front-right cliff sensor windows
 #define ALIGN_TOL_DEG           1.5     // Heading error that counts as perpendicular.
-#define ALIGN_MAX_PASSES        8       // correct passes before giving up.
-#define ALIGN_BACKUP_CM         5.0     // Run-up distance behind the tape edge before each measurement
+#define ALIGN_MAX_PASSES        5       // correct passes before giving up.
+#define ALIGN_BACKUP_CM         3.0     // Run-up distance behind the tape edge before each measurement
 #define ALIGN_SEARCH_CM         15.0    // Give up if no tape is found within this distance.
-#define ALIGN_MAX_GAP_CM        5.0     // How far past the first front contact to wait for the second one.
+#define ALIGN_MAX_GAP_CM        4.0     // How far past the first front contact to wait for the second one.
 #define ALIGN_STEEP_TURN_DEG    45.0    // Coarse turn when a SIDE sensor touches the tape before any front sensor.
 #define ALIGN_FAST_SPEED        50      // mm/s, first measurement pass.
 #define ALIGN_SLOW_SPEED        30      // mm/s, later passes.
 #define ALIGN_TURN_SPEED        30      // mm/s per wheel for correction turns.
 #define ALIGN_SETTLE_MS         150     // Pause after each stop. 2000 for debugging.
-#define PARALLEL_BACKUP_CM      40.0    // How far to back away from the tape before turning onto the parallel track
+#define PARALLEL_BACKUP_CM      6.0    // How far to back away from the tape before turning onto the parallel track
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
 State robotPose = {90.0, PI / 2.0, {0, 0}};
