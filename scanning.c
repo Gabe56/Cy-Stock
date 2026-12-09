@@ -20,13 +20,13 @@
 #include <math.h>
 
 #define threshold 5.0
-#define LINEAR_MIN_WIDTH 4
+#define LINEAR_MIN_WIDTH 1.5
 #define clean_thresh 0.0
 #define average_times 3.0
 #define outlier_removal 15.0
 #define gradual_threshold 10000
 
-#define EDGE_THRESHOLD 12
+#define EDGE_THRESHOLD 6.5
 #define other_threshold 30.0
 #define FULL_THRESHOLD 10.0
 #define SHELF_WIDTH_THRESHOLD 50.0
@@ -42,6 +42,8 @@
 
 
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
+
+float second_scan[180 / SCAN_RESOLUTION + 1];
 static char str[128];
 float return_data[181];
 float window[3];
@@ -153,7 +155,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
     //     j++;
     // }
 
-    while(scan_data_IR[i] < IR_MAX_VALID && abs(scan_data_IR[i+1] - scan_data_IR[i]) < threshold) {
+    while(scan_data_IR[i] < IR_MAX_VALID) { //&& abs(scan_data_IR[i+1] - scan_data_IR[i]) < threshold) {
         angular_width += SCAN_RESOLUTION;
         i++;
     }
@@ -256,11 +258,33 @@ void scanning_raw_scan() {
         float dist_ir = ir_read();
         scan_data_IR[i / SCAN_RESOLUTION] = dist_ir;
     }
+    servo_move(180);
+}
+
+void scanning_raw_back_scan() {
+    lcd_printf("scanning...");
+    int i;
+    for(i = 180; i >= 0; i -= SCAN_RESOLUTION) {
+        servo_move(i);
+        float dist_ir = ir_read();
+        second_scan[i / SCAN_RESOLUTION] = dist_ir;
+    }
     servo_move(0);
+}
+
+void data_compare() {
+    int i = 0;
+    for(i = 0; i <= 180; i++) {
+        if(fabs(scan_data_IR[i] - second_scan[i]) > threshold) {
+            scan_data_IR[i] = IR_MAX_VALID;
+        }
+    }
 }
 
 void scanning_clean_scan() {
     scanning_raw_scan();
+    scanning_raw_back_scan();
+    data_compare();
     scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
 }
 

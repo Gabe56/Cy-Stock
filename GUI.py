@@ -421,12 +421,6 @@ def reset_gui_field():
     txt_out.insert(tk.END, "Test Field Reset")
     txt_out.see(tk.END)
 
-
-
-
-
-
-
 # Manual mode commands
 def forward():
     if not receiving_scan:

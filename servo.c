@@ -51,9 +51,14 @@
 //int servo_0 = 7400;
 
 //bot 28
-#define servo_calibration 149.0444444
-int servo_180 = 33628;
-int servo_0 = 6800;
+//#define servo_calibration 149.0444444
+//int servo_180 = 33628;
+//int servo_0 = 6800;
+
+//bot 11
+#define servo_calibration 158.94444444
+int servo_180 = 37000;
+int servo_0 = 8290;
 
 //
 //int servo_conversion  (int value){
