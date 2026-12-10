@@ -9,8 +9,6 @@
 
 #define DIST_SCALE  1.0             // actual_cm / reported_cm
 #define ANGLE_SCALE 1.0             // actual_deg / reported_deg
-#define HOLE_MAX_SIGNAL      100
-#define BOUNDARY_MIN_SIGNAL  2700
 
 // Boundary alignment tuning
 #define FRONT_CLIFF_SPACING_CM  12.7    // Left-right distance between front-left and front-right cliff sensor windows
@@ -39,11 +37,12 @@ void uart_send_robot_state(State* state) {
  * Single definition of "this cliff sensor is on the boundary tape/over a hole".
  */
 static char onTape(int signal) {
-    return signal > BOUNDARY_MIN_SIGNAL;
+
+    return get_color(signal) == WHITE;
 }
 
 static char isHole(int signal) {
-    return signal < HOLE_MAX_SIGNAL;
+    return get_color(signal) == BLACK;
 }
 
 
@@ -475,28 +474,39 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 
             // if safeMovement is enabled
             if (safeMovement) {
+                cliff_update(sensor_data);
+                cliff_check_changes();
                 // Cliff Left: Boundary or hole?
                 if (onTape(sensor_data->cliffLeftSignal)) {
                     oi_setWheels(0, 0);
+                    moveForward(sensor_data, -5, -100, 1);
                     return CLIFF_BOUNDARY_L;
+
                 } else if (isHole(sensor_data->cliffLeftSignal)) {
                     oi_setWheels(0, 0);
+                    moveForward(sensor_data, -5, -100, 1);
                     return CLIFF_HOLE_L;
 
                 // Cliff Front Left: Boundary or hole?
                 } else if (onTape(sensor_data->cliffFrontLeftSignal)) {
                     oi_setWheels(0, 0);
+                    moveForward(sensor_data, -5, -100, 1);
                     return CLIFF_BOUNDARY_FL;
+
                 } else if (isHole(sensor_data->cliffFrontLeftSignal)) {
                     oi_setWheels(0, 0);
+                    moveForward(sensor_data, -5, -100, 1);
                     return CLIFF_HOLE_FL;
 
                 // Cliff Front Right: Boundary or hole?
                 } else if (onTape(sensor_data->cliffFrontRightSignal)) {
                     oi_setWheels(0, 0);
+                    moveForward(sensor_data, -5, -100, 1);
                     return CLIFF_BOUNDARY_FR;
+
                 } else if (isHole(sensor_data->cliffFrontRightSignal)) {
                     oi_setWheels(0, 0);
+                    moveForward(sensor_data, -5, -100, 1);
                     return CLIFF_HOLE_FR;
 
                 // Cliff Right: Boundary or hole?
@@ -505,16 +515,31 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
                     return CLIFF_BOUNDARY_R;
                 } else if (isHole(sensor_data->cliffRightSignal)) {
                     oi_setWheels(0, 0);
-                    return CLIFF_HOLE_R;
+                    moveForward(sensor_data, -5, -100, 1);
 
+                    return CLIFF_HOLE_R;
                 // Right bumper has triggered
+                } else if(sensor_data->bumpRight && sensor_data->bumpLeft){
+                    oi_setWheels(0, 0);
+                    sprintf(str, "MIDDLE_BUMP");
+                    uart_send_str(str);
+                    moveForward(sensor_data, -5, -100, 1);
+                    return HIT_BUMP_MID;
+
                 } else if (sensor_data->bumpRight) {
                     oi_setWheels(0, 0);
+                    sprintf(str, "RIGHT_BUMP");
+                    uart_send_str(str);
+                    moveForward(sensor_data, -5, -100, 1);
                     return HIT_BUMP_R;
 
                 // Left bumper has triggered
                 } else if (sensor_data->bumpLeft) {
                     oi_setWheels(0, 0);
+                    sprintf(str, "LEFT_BUMP");
+                    uart_send_str(str);
+                    moveForward(sensor_data, -5, -100, 1);
+
                     return HIT_BUMP_L;
                 }
             }

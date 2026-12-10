@@ -22,7 +22,8 @@ typedef enum {
     CLIFF_HOLE_FL,
     CLIFF_HOLE_FR,
     CLIFF_HOLE_R,
-    MOVE_ABORTED_UART
+    MOVE_ABORTED_UART,
+    HIT_BUMP_MID
 } MoveStatus;
 
 

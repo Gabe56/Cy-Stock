@@ -1,10 +1,11 @@
 # FIXED
 
 scanning.obj: ../scanning.c
-scanning.obj: U:/CPRE288/lab_11/ir.h
+scanning.obj: U:/CPRE288/Cy-Stock/ir.h
 scanning.obj: ../servo.h
 scanning.obj: ../ping.h
 scanning.obj: ../movement.h
+scanning.obj: ../geometry.h
 scanning.obj: ../open_interface.h
 scanning.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdio.h
 scanning.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/_ti_config.h
@@ -30,16 +31,20 @@ scanning.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/std
 scanning.obj: C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h
 scanning.obj: ../lcd.h
 scanning.obj: ../scanning.h
+scanning.obj: ../uart.h
+scanning.obj: C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdlib.h
 
 ../scanning.c:
 
-U:/CPRE288/lab_11/ir.h:
+U:/CPRE288/Cy-Stock/ir.h:
 
 ../servo.h:
 
 ../ping.h:
 
 ../movement.h:
+
+../geometry.h:
 
 ../open_interface.h:
 
@@ -90,4 +95,8 @@ C:/ti/TivaWare_C_Series-2.2.0.295/driverlib/interrupt.h:
 ../lcd.h:
 
 ../scanning.h:
+
+../uart.h:
+
+C:/ti/ccs1271/ccs/tools/compiler/ti-cgt-arm_20.2.7.LTS/include/stdlib.h:
 

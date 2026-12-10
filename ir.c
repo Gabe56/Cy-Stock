@@ -18,10 +18,16 @@
 //#define C 7.80083
 
 // bot 3
-#define A 160.31168
-#define B -0.00201597
-#define C 8.26176
+//#define A 160.31168
+//#define B -0.00201597
+//#define C 8.26176
 #define IR_SAMPLE_TIMES 8
+
+//bot 11
+#define A 158.22988
+#define B -0.002027
+#define C 8.2486
+
 
 extern volatile int button_event;
 extern volatile int button_num;
@@ -109,5 +115,5 @@ float ir_read() {
     // spatial noise across the sweep is handled by the median filter in scanning.c
     int median_data = ir_raw();
     float distance = A * exp(B * (float)median_data) + C;
-    return distance; //return the converted distance
+    return fmin(distance, 50.0); //return the converted distance
 }
