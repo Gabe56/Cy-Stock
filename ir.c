@@ -28,11 +28,11 @@
 #define B -0.002027
 #define C 8.2486
 
-
+//used for clibration program
 extern volatile int button_event;
 extern volatile int button_num;
 
-static char str[50];
+static char str[50]; //used to send data
 
 // insertion sort implementation
 void ir_sort(int data[], int data_length) {
@@ -46,6 +46,7 @@ void ir_sort(int data[], int data_length) {
         data[k + 1] = curr_elem;
     }
 }
+//insertion sort for floats instead of ints
 void ir_sort_float(float data[], int data_length) {
     int i;
     for(i = 0; i < data_length; i++) {
@@ -79,7 +80,7 @@ void ir_calibrate() {
         }
     }
 }
-
+//initialize ir device
 void ir_init() {
     // init ir
     SYSCTL_RCGCGPIO_R |= 0x00000002;
@@ -95,7 +96,7 @@ void ir_init() {
     ADC0_SAC_R |= 0x6; // 64x sampling
     ADC0_ACTSS_R |= 0x1; //reenable
 }
-
+//returns a raw ir measurment from the device, tries to remove ADC noise
 int ir_raw() {
     ADC0_PSSI_R |= 0x1; //begin sampling
     while(~ADC0_RIS_R & 0x1) {}
@@ -110,10 +111,11 @@ int ir_raw() {
     int median_data = data[IR_SAMPLE_TIMES / 2]; // return the middle index (median)
     return median_data;
 }
+//returns a distance measurment from the ir sensor
 float ir_read() {
     // ir_raw already returns the median of 8 hardware-averaged (64x) samples;
     // spatial noise across the sweep is handled by the median filter in scanning.c
     int median_data = ir_raw();
     float distance = A * exp(B * (float)median_data) + C;
-    return fmin(distance, 50.0); //return the converted distance
+    return fmin(distance, 50.0); //return the converted distance with a max value of 50
 }

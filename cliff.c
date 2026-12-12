@@ -74,6 +74,7 @@ cliff_values cliff_status() {
 
     return status;
 }
+//sends a cliff color value to the gui based on the enum
 void send_cliff_color(cliff_color color, const char* sensor){
     char message[30];
     const char* color_name;
@@ -96,7 +97,7 @@ void send_cliff_color(cliff_color color, const char* sensor){
     uart_send_str(message);
 }
 
-
+//detect if a change has occured in the cliff sensor, if so, then send to gui
 void cliff_check_changes(void){
     cliff_values current_status = cliff_status();
 

@@ -12,9 +12,9 @@
 
 #endif /* PING_H_ */
 
-// returned by ping_send when no echo arrives; large on purpose so callers read it as "nothing in range"
-#define PING_NO_ECHO 999.0
-
+//initialze ping device
 void ping_init();
+//send ping pulse to get distance
 float ping_send();
+//ping calibration program
 void ping_calibrate();
