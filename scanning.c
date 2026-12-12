@@ -19,37 +19,28 @@
 #include <stdlib.h>
 #include <math.h>
 
-#define threshold 5.0
-#define LINEAR_MIN_WIDTH 1.5
-#define clean_thresh 0.0
-#define average_times 3.0
-#define outlier_removal 15.0
-#define gradual_threshold 10000
+//defines for scanning and object detection
+#define THRESHOLD 5.0 // threshold for comparing two scans to remove ghost objects
+#define LINEAR_MIN_WIDTH 1.5 //any object less is considered noise and will be ignored
 
-#define EDGE_THRESHOLD 6.5
-#define other_threshold 30.0
-#define FULL_THRESHOLD 10.0
-#define SHELF_WIDTH_THRESHOLD 50.0
+#define EDGE_THRESHOLD 6.5 // any object with a linear width less than this is considered an edge (small pole)
+#define SHELF_WIDTH_THRESHOLD 50.0 // two edges who are less than this distance apart are considered a shelf
 
-#define SCAN_RESOLUTION 1
-#define IR_MAX_VALID 50
+#define SCAN_RESOLUTION 1 //resolution of scan (degrees)
+#define IR_MAX_VALID 50 //anything larger will be set to this value
 
-#define MAX_DIST_TOLERANCE 15
-#define MAX_OBJECT_SIZE 40
-#define PING_SAMPLES 5
-#define BEAM_SPREAD_ANGLE ((4.3 / 180.0) * M_PI)
-#define IR_ADJUSTMENT 0.44
+#define MAX_OBJECT_SIZE 40 //any larger object is invalid
+#define PING_SAMPLES 5 //number of pings to take per median sample
 
-
+//store front and back scan
 float scan_data_IR[180 / SCAN_RESOLUTION + 1];
-
 float second_scan[180 / SCAN_RESOLUTION + 1];
-static char str[128];
-float return_data[181];
-float window[3];
-State* state;
+static char str[128]; //string to hold data to send to gui
+float return_data[181]; //used for median filter
+float window[3]; //window size for median filter
+State* state; //refrence to robot state
 
-
+// initialize all sensors and peripherals
 void scanning_init(State* state_pointer) {
     state = state_pointer;
 
@@ -72,6 +63,7 @@ float scanning_ping_median() {
     return pings[PING_SAMPLES / 2];
 }
 
+//return object type as a string
 char* type_as_string(ObjectType type) {
     switch(type) {
         case EDGE:
@@ -82,7 +74,7 @@ char* type_as_string(ObjectType type) {
             break;
     }
 }
-
+// return the fullness as a string
 char* fullness_as_string(FullState full_state) {
     switch(full_state) {
         case EMPTY:
@@ -106,7 +98,7 @@ void send_object(Object* obj) {
     uart_send_str(str);
 }
 
-
+// classify object as edge or other based on linear width
 void object_classify_edges(Object* obj, Object objs[], int* len) {
     if(*len >= MAX_OBJECTS) {
         return;
@@ -120,7 +112,7 @@ void object_classify_edges(Object* obj, Object objs[], int* len) {
     objs[(*len)++] = *obj;
 }
 
-// Got rid of software distance averaging
+// detects an object in the scan data and returns the index of the next sample after the object
 int object_detected(int index, Object objs[], int* len, int from_rise) {
     int angular_width = SCAN_RESOLUTION;
     int angle = (index + 1) * SCAN_RESOLUTION; // object starts at the sample after the drop
@@ -131,43 +123,11 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
     int j = i;
     float local_min = scan_data_IR[i];
     float local_max = scan_data_IR[i];
-//     while((!(data[i + 1] - data[index]) > 50.0 || (data[i + 1] - data[index]) < -50.0) && i <= 90) {
-    // bounds check first so scan_data_IR[i + 1] never reads past index max
-    // while(i < (180 / SCAN_RESOLUTION) && scan_data_IR[i+1] - scan_data_IR[i] < threshold) { //&& scan_data_IR[i+1] - local_min < gradual_threshold && local_max - scan_data_IR[i + 1] < gradual_threshold) { //rm thresh / 2
-    //     if(scan_data_IR[i+1] < local_min){
-    //        local_min = scan_data_IR[i+1];
-    //            sprintf(str, "min: %.1f", local_min);
-    //             uart_send_str(str);
-    //     }
-    //     if(scan_data_IR[i+1] > local_max){
-    //         local_max = scan_data_IR[i+1];
-    //     }
-    //     // if(scan_data_IR[i+1] - local_min  < -(threshold / 2.0)) {
-    //     //     break;
-    //     // }
-    //    angular_width += SCAN_RESOLUTION;
-    //     i++;
-    // }
-    // while(j <= i) {
-    //     if(scan_data_IR[i] - local_min  < -(threshold / 2.0)) {
-    //         return object_detected(i, objs, len, 0);
-    //     }
-    //     j++;
-    // }
 
-    while(scan_data_IR[i] < IR_MAX_VALID) { //&& abs(scan_data_IR[i+1] - scan_data_IR[i]) < threshold) {
+    while(scan_data_IR[i] < IR_MAX_VALID) {
         angular_width += SCAN_RESOLUTION;
         i++;
     }
-    
-
-    // handle rising case
-    // if(from_rise) {
-    //     int ended_with_rise = i < (180 / SCAN_RESOLUTION) && (scan_data_IR[i + 1] - scan_data_IR[i] >= threshold || scan_data_IR[i + 1] - local_min >= gradual_threshold);
-    //     if(!ended_with_rise) {
-    //         return i;
-    //     }
-    // }
 
    // middle
    int middle_angle = angle + (angular_width - SCAN_RESOLUTION) / 2;
@@ -205,7 +165,7 @@ int object_detected(int index, Object objs[], int* len, int from_rise) {
     send_object(&obj);
     return i++;
 }
-
+// send scan data to gui
 void scanning_plot_data() {
     int i = 0;
     while(i <= (180 / SCAN_RESOLUTION)) {
@@ -214,23 +174,14 @@ void scanning_plot_data() {
         i++;
     }
 }
-
+//copy data from one array to another
 void scanning_arrcopy(float src[], float dest[], int start, int end) {
     int i;
     for (i = start; i < end; i++) {
         dest[i] = src[i];
     }
 }
-// comparison function for qsort
-static int scanning_cmp_float(const void* a, const void* b) {
-    float a_float = *((const float*)a);
-    float b_float = *((const float*)b);
-    
-    if(a_float < b_float) return -1;
-    if(a_float > b_float) return 1;
-    return 0;
-}
-
+//median filter on data with window of length window_length
 void scanning_median_filter(float data[], int length, int window_length) {
      // copy the original data to the return array so completed values do not interfere
     scanning_arrcopy(data, return_data, 0, length);
@@ -244,98 +195,92 @@ void scanning_median_filter(float data[], int length, int window_length) {
         for(k = 0; k < window_length; k++) {
             window[k] = data[window_back + k];
         }
-        qsort(window, window_length, sizeof(float), scanning_cmp_float); // sort with c's built in quicksort
+        ir_sort_float(window, window_length);
         return_data[i] = window[window_length / 2];
     }
     scanning_arrcopy(return_data, data, 0, length); // copy the filtered data back to the original array
 }
+//scan from 0 to 180 degrees
 void scanning_raw_scan() {
     timer_waitMillis(1000);
     lcd_printf("scanning...");
     int i;
     for(i = 0; i <= 180; i += SCAN_RESOLUTION) {
+        //move servo to angle and read ir distance
         servo_move(i);
         float dist_ir = ir_read();
         scan_data_IR[i / SCAN_RESOLUTION] = dist_ir;
     }
     servo_move(180);
 }
-
+//scan from 180 to 0
 void scanning_raw_back_scan() {
     lcd_printf("scanning...");
     int i;
     for(i = 180; i >= 0; i -= SCAN_RESOLUTION) {
+        //move servo to angle and read ir distance
         servo_move(i);
         float dist_ir = ir_read();
         second_scan[i / SCAN_RESOLUTION] = dist_ir;
     }
     servo_move(0);
 }
-
+//compares two scans to remove ghost objects and noise
 void data_compare() {
     int i = 0;
     for(i = 0; i <= 180; i++) {
-        if(fabs(scan_data_IR[i] - second_scan[i]) > threshold) {
+        // if the difference between the two scans is greater than the threshold, set the value to max valid to remove it from object detection
+        if(fabs(scan_data_IR[i] - second_scan[i]) > THRESHOLD) {
             scan_data_IR[i] = IR_MAX_VALID;
         }
     }
 }
-
+//creates a more accurate, less noisy scan
 void scanning_clean_scan() {
-    scanning_raw_scan();
-    scanning_raw_back_scan();
-    data_compare();
-    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5);
+    scanning_raw_scan(); //scan from 0 to 180
+    scanning_raw_back_scan(); //scan from 180 to 0
+    data_compare(); //compare data to denoise
+    scanning_median_filter(scan_data_IR, sizeof(scan_data_IR) / sizeof(float), 5); //median filter for futher denoising
 }
 
+// create object structs from detections in scan data
 void scanning_parse_objects(Object objs[], int* len) {
-    uart_scan_start();
+    uart_scan_start(); //send start code to gui
     int i = 0;
-   while(i < (180 / SCAN_RESOLUTION)) {
-       // detect edge
-       // find object based on large drops or rise
-    //    float step = scan_data_IR[i + 1] - scan_data_IR[i];
-    //    if(step < -threshold) {
-    //         i = object_detected(i, objs, len, 0);
-    //    } else {
-    //     i++;
-    //    } // else if(step > threshold && scan_data_IR[i + 1] < IR_MAX_VALID) {
-    //         // robject is partially obscured by another one, so it is entered by a rise instead of a drop
-    //         i = object_detected(i, objs, len, 1);
-    //    } else {
-    //        i++;
-    //    }
+   while(i < (180 / SCAN_RESOLUTION)) { //scan through the scan data and find objects
         if(scan_data_IR[i] < IR_MAX_VALID) {
-            i = object_detected(i, objs, len, 0);
+            i = object_detected(i, objs, len, 0); // drops in data mean an object has started, i is new index after object
         } else {
-            i++;
+            i++; //keep moving
         }
    }
-   uart_end();
-   servo_move(0);
+   uart_end(); //send end code to gui
+   servo_move(0); //return to 0 degrees
 }
-
+// detect fullness of shelf by height of middle box object
 FullState scanning_height_scan(int angle, Shelf* shelf) {
-    servo_move(angle);
+    servo_move(angle); //move servo to the middle of the shelf
     timer_waitMillis(1000);
+    // find ping and ir distance to the shelf
     float ping_distance = scanning_ping_median();
     float ir_distance = ir_read();
 
-    Line distance_line = line_from_points(shelf->pos, state->pos);
+    Line distance_line = line_from_points(shelf->pos, state->pos); //expected distance to the shelf from the robot's current position
     if(ir_distance < distance_line.distance) {
-        return FULL;
+        return FULL; //ir distance is within range, object must be full
     }
     if(ping_distance > distance_line.distance) {
-        return EMPTY;
+        return EMPTY;// if ping does not detect the shelf, it must be empty
     }
-    return HALF;
+    return HALF; //only other option is half
 }
-
+// creates a shelf object from detected pole objects. returns an empty shelf with a NONE state.
 Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
     Shelf shelf = {};
     Object poles[MAX_OBJECTS]; // for valid edges only
     int pole_count = 0;
     int i;
+    //in objects, find ones within the target width threshold and store them in a new array
     for (i = 0; i < num_objs; i++) {
         Object obj = objs[i];
         if(obj.type == EDGE) {
@@ -344,21 +289,26 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
         }
     }
     int j;
+    // loop through every pole as a pair with another
     for (j = 0; j < pole_count; j++) {
         int k;
         for(k = j + 1; k < pole_count; k++) {
             Line line = line_from_points(poles[j].pos, poles[k].pos); // create line to calculate distance and bisector
             sprintf(str, "edge distances: %.1f", line.distance);
             uart_send_str(str);
-            if(line.distance < SHELF_WIDTH_THRESHOLD) {
+            if(line.distance < SHELF_WIDTH_THRESHOLD) { // a shelf has been found
+
+                //bisector the line between the too poles and go out a set distance
                 Line bisector = perpendicular_bisector(&line, line.distance); // calc needed pos
                 Line bisector_neg = perpendicular_bisector(&line, -line.distance); // calc needed pos
 
                 Line bis_dist = line_from_points(state->pos, bisector.point2);
                 Line bis_neg_dist = line_from_points(state->pos, bisector_neg.point2);
 
+                // target robot pos poiint must be the closest of the bisectors
                 Line* target_line = (bis_dist.distance < bis_neg_dist.distance) ? &bisector : &bisector_neg;
 
+                //create a shelf with its pos being the midpoint of the two poles and the robot target pos being the point from the bisector
                 shelf.pos = target_line->point1;
                 shelf.robot_target_pos = target_line->point2;
                 sprintf(str, "shelf width: %.1f", line.distance);
@@ -372,6 +322,7 @@ Shelf scanning_create_shelf_from_objects(Object objs[], int num_objs) {
             }
         }
     }
+    // return an empty shelf if no valid shelf was found
     shelf.pos = (Point){0, 0};
     shelf.robot_target_pos = (Point){0, 0};
     shelf.full_state = NONE;

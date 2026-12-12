@@ -64,11 +64,12 @@ void init_uart(int baud) {
     NVIC_EN0_R |= 0x00000040;
     IntRegister(INT_UART1, uart_int);
 }
-
+//clear str buff
 void uart_clear_buf() {
     str_p = 0;
     memset(str_buf, NULL, sizeof(str_buf)); //clear str_buf
 }
+//send character
 void uart_send(char data) {
     while(UART1_FR_R & 0x00000020) {} // wait until transmit fifo has room
     UART1_DR_R = (UART1_DR_R & 0xFFFF000) | data;
@@ -79,7 +80,7 @@ char uart_receive_blocking() {
     char received_data = (char)UART1_DR_R;
     return received_data;
 }
-
+//receive a charcter, does not block
 char uart_receive() {
     if(data_p < 0) return NULL;
 // if we have data, then pop off stack and return
@@ -88,6 +89,7 @@ char uart_receive() {
     uart_send(data);
     return data;
 }
+//same thing, but no echo
 char uart_receive_no_echo() {
     //same as receive but does not echo data back
     if(data_p < 0) return NULL;
@@ -96,7 +98,7 @@ char uart_receive_no_echo() {
     data_p--;
     return data;
 }
-
+//receive a str, blocks
 char* uart_receive_str_blocking() {
     //unused, but blocks receive str
     blocking_str_p = 0;
@@ -112,7 +114,7 @@ char* uart_receive_str_blocking() {
     blocking_str_buf[blocking_str_p] = '\0';
     return blocking_str_buf;
 }
-
+//receive a str, does not block
 char* uart_receive_str() {
     char data = uart_receive_no_echo(); // get data
     if(data == '\n' || str_p > 19) { // find when str is completed
@@ -124,17 +126,7 @@ char* uart_receive_str() {
     }
     return NULL; //otherwise str is not done
 }
-//char* uart_receive_str() {
-//    char data = uart_receive(); // get data
-//    if(data == '\n' || str_p > 19) { // find when str is completed
-//        str_buf[str_p] = '\0'; // needs null term
-//        return str_buf;
-//    } else if(data) { //add data to str_buf if it exists
-//        str_buf[str_p] = data;
-//        str_p++;
-//    }
-//    return NULL; //otherwise str is not done
-//}
+//send a str
 void uart_send_str(char* str) {
     int i = 0;
     //loop through char in str and send them 1 by 1
@@ -147,35 +139,17 @@ void uart_send_str(char* str) {
     uart_send('\r');
 //    uart_send('\0');
 }
-
-//void uart_send_str(char* str) {
-//    int i = 0;
-//    //loop through char in str and send them 1 by 1
-//    while(i < strlen(str)) {
-//        uart_send(str[i]);
-//        i++;
-//    }
-//    // send newline char to complete
-//    uart_send('\n');
-//    uart_send('\r');
-//    uart_send('\0');
-//}
-
+//send end code to gui
 void uart_end() {
     // send end char
     uart_send_str("END");
 }
-
+//send start code to gui
 void uart_scan_start() {
     uart_send_str("STARTSCAN");
 }
-
+//send a point to the gui
 void uart_send_point(Point* point) {
     sprintf(str, "%.1f,%.1f", point->x, point->y);
     uart_send_str(str);
 }
-
-//void uart_send_robot_state(State* state) {
-//    sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
-//    uart_send_str(str);
-//}

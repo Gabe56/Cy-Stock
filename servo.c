@@ -78,7 +78,7 @@ int servo_0 = 8290;
 //   return 0;
 //}
 
-
+//initialize servo
 void servo_init() {
     SYSCTL_RCGCGPIO_R |= 0x2; //portb clock
     SYSCTL_RCGCTIMER_R |= 0x2; // timer 1 clock enable
@@ -97,7 +97,7 @@ void servo_init() {
     TIMER1_TBMATCHR_R = servo_0; //high for 1ms = 0.001s
     TIMER1_CTL_R |= 0x100; //renable 1b
 }
-
+//servo calibration program
 void servo_calibrate() {
     // get everything ready
     lcd_init();
@@ -139,7 +139,7 @@ void servo_calibrate() {
         timer_waitMillis(250);
     }
 }
-
+//move servo to target posistiion in degrees
 void servo_move(int degrees) {
     // cap values
     degrees = fmax(0, fmin(degrees, 180)); // ensure degrees is between 0 and 180

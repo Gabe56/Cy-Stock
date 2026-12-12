@@ -10,9 +10,8 @@
 #include "ping.h"
 #include "lcd.h"
 
-#define WAIT_TIME 8.0
-#define cyc_per_sec 16000000.0
-#define PING_TIMEOUT_MS 50 // means it was missed
+#define WAIT_TIME 8.0 // time to wait in micors
+#define cyc_per_sec 16000000.0 //how many clock cycles occur in one second
 
 volatile unsigned int after_rising = 0;
 volatile int new_ping = 0;
@@ -20,15 +19,15 @@ volatile int ping_length = 0;
 volatile unsigned int start_ping_time = 0;
 volatile unsigned int end_ping_time = 0;
 
-float distance_measured = 0;
 
+//initerrupt triggered when from edge time mode
 void ping_int() {
     TIMER3_ICR_R |= 0x400;
 
-    if (!after_rising) {
+    if (!after_rising) { //first edge
         start_ping_time = TIMER3_TBR_R | (TIMER3_TBPS_R << 16);
         after_rising = 1;
-    } else {
+    } else { //second edge
         end_ping_time = TIMER3_TBR_R | (TIMER3_TBPS_R << 16);
         after_rising = 0;
         ping_length = (start_ping_time - end_ping_time) & 0xFFFFFF; // hanle wraparound
@@ -36,7 +35,7 @@ void ping_int() {
         new_ping = 1;
     }
 }
-
+//initialize ping device
 void ping_init() {
     SYSCTL_RCGCGPIO_R |= 0x2;
     SYSCTL_RCGCTIMER_R |= 0x8;
@@ -57,7 +56,7 @@ void ping_init() {
     NVIC_EN1_R |= 0x10;
     IntRegister(INT_TIMER3B, ping_int);
 }
-
+//ping calibration program
 void ping_calibrate() {
     ping_init();
     lcd_init();
@@ -69,14 +68,14 @@ void ping_calibrate() {
         lcd_printf(str);
     }
 }
-
+//convert ping cycles to distance measurement
 float ping_distance(int cycles) {
     float millis = ((float)cycles / cyc_per_sec) * 1000.0;
     float dist = (millis * 340.0) / 20.0;
 
     return dist;
 }
-
+//send pulse
 void ping_send_pulse() {
     GPIO_PORTB_DIR_R |= 0x8;
     GPIO_PORTB_DATA_R |= 0x8;
@@ -84,7 +83,7 @@ void ping_send_pulse() {
     GPIO_PORTB_DATA_R &= 0xFFFFFFF7;  // Drive only PB3 low.
     GPIO_PORTB_DIR_R &= 0xFFFFFFF7;   // Switch only PB3 to input.
 }
-
+//send ping pulse and measure distance
 float ping_send() {
     GPIO_PORTB_AFSEL_R &= 0xFFFFFFF7;  // Switch only PB3 to GPIO.
     TIMER3_IMR_R &= 0xBFF;
@@ -94,17 +93,10 @@ float ping_send() {
     GPIO_PORTB_AFSEL_R |= 0x8;
     TIMER3_ICR_R |= 0x400;
     TIMER3_IMR_R |= 0x400;
-
-    unsigned int start = timer_getMillis();
+    //wait until ping returns
     while (!new_ping) {
-        if (timer_getMillis() - start > PING_TIMEOUT_MS) {
-            // no echo: stop capturing and reset the edge state so the next ping starts clean
-            TIMER3_IMR_R &= 0xBFF;
-            after_rising = 0;
-            return PING_NO_ECHO;
-        }
     }
-
+    //clear new_ping flag and return distance
     new_ping = 0;
     return ping_distance(ping_length);
 }
