@@ -26,8 +26,11 @@
 
 // Global variable that tracks robot's position. Starts facing 90 degrees at point (0, 0).
 State robotPose = {90.0, PI / 2.0, {0, 0}};
-char str[128];
+char str[128];      // Shared buffer for UART messages.
 
+/*
+ * Sends the robot's heading and position over UART as "heading,x,y".
+ */
 void uart_send_robot_state(State* state) {
     sprintf(str, "%.1f,%.1f,%.1f", state->heading_deg, state->pos.x, state->pos.y);
     uart_send_str(str);
@@ -41,6 +44,9 @@ static char onTape(int signal) {
     return get_color(signal) == WHITE;
 }
 
+/*
+ * True when the cliff sensor is over a hole (BLACK).
+ */
 static char isHole(int signal) {
     return get_color(signal) == BLACK;
 }
@@ -245,6 +251,7 @@ typedef enum {
 
 /*
  * Drives straight and notes the distance traveled when each FRONT cliff sensor
+ * first sees the tape. The gap between the two gives the heading error.
  */
 static MeasResult measureTapeAngle(oi_t *sensor_data, short speed, double *err_deg, double *past_cm) {
     double traveled = 0.0;      // cm driven during this measurement
@@ -253,6 +260,7 @@ static MeasResult measureTapeAngle(oi_t *sensor_data, short speed, double *err_d
     double first = -1.0;        // traveled at the first front contact      
     int tries;
 
+    // Back up until no cliff sensor is on the tape, giving up after a few tries.
     for (tries = 0; ; tries++) {
         settle(sensor_data);
         if (!onTape(sensor_data->cliffFrontLeftSignal) && !onTape(sensor_data->cliffFrontRightSignal) &&
@@ -331,6 +339,7 @@ static MeasResult measureTapeAngle(oi_t *sensor_data, short speed, double *err_d
         d_fr = traveled;
     }
 
+    // Turn the difference in crossing distances into a heading error.
     *err_deg = atan2(d_fr - d_fl, FRONT_CLIFF_SPACING_CM) * (180.0 / PI);
     *past_cm = traveled - first;
     return MEAS_OK;
@@ -400,6 +409,9 @@ char getParallelTrajectory(oi_t *sensor_data, State *parallel_pose) {
 }
 
 
+/*
+ * Backs up and drives to the tape again. Returns 1 if only both front cliff sensors see WHITE.
+ */
 char perpendicular_test(oi_t *sensor_data) {
     // Backup 10 cm.
     moveForward(sensor_data, -10, -50, 0);
@@ -448,7 +460,7 @@ char perpendicular_test(oi_t *sensor_data) {
  * Moves the robot forward for a certain distance based on centimeters parameter.
  * You can pass decimal distance, like 25.6 centimeters.
  * To move backwards, pass negative distance with negative wheelsSpeed.
- * TO-DO: Every loop tick check bumpers + all 4 cliff sensors and stops immediately returning why it stopped.
+ * Every loop tick checks bumpers + all 4 cliff sensors and stops immediately returning why it stopped.
  */
 MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed, char safeMovement) {
     double traveled = 0;    // This accumulates how much the Roomba has traveled during current function call.
@@ -518,7 +530,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
                     moveForward(sensor_data, -5, -100, 1);
 
                     return CLIFF_HOLE_R;
-                // Right bumper has triggered
+                // Both bumpers have triggered
                 } else if(sensor_data->bumpRight && sensor_data->bumpLeft){
                     oi_setWheels(0, 0);
                     sprintf(str, "MIDDLE_BUMP");
@@ -526,6 +538,7 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
                     moveForward(sensor_data, -5, -100, 1);
                     return HIT_BUMP_MID;
 
+                // Right bumper has triggered
                 } else if (sensor_data->bumpRight) {
                     oi_setWheels(0, 0);
                     sprintf(str, "RIGHT_BUMP");
@@ -755,6 +768,7 @@ char turnDegreesWithCliff(oi_t *sensor_data, double desiredAngle) {
  * You say "face towards 45 absolute degrees", and CyBot rotates.
  */
 void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
+    // Shortest signed turn from the current heading to the target.
     double angle_delta = normalize_angle(target_heading - robotPose.heading_deg);
     turnDegrees(sensor_data, angle_delta);
 }
@@ -764,9 +778,11 @@ void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
  * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
  */
 void faceShelf(oi_t *sensor_data, Point middle_point) {
+    // Vector from the robot to the shelf's middle point.
     double dx = middle_point.x - robotPose.pos.x;
     double dy = middle_point.y - robotPose.pos.y;
 
+    // Face along that vector.
     double target_heading = atan2(dy, dx) * (180.0 / PI);
     turnGlobalHeading(sensor_data, target_heading);
 }
@@ -776,6 +792,7 @@ void faceShelf(oi_t *sensor_data, Point middle_point) {
  * Wraps angle in degrees into range (-180, 180] degrees, so we don't have angles like -750 degrees.
  */
 double normalize_angle(double angle) {
+    // Add or subtract full turns until the angle is in range.
     while (angle > 180.0) {
         angle -= 360.0;
     }
@@ -832,7 +849,7 @@ double normalize_angle(double angle) {
  * Checks both bump sensors and returns a char. 'r' - right bump sensor triggered, 'l' - left sensor triggered.
  */
 char checkBump(oi_t *sensor_data) {
-
+    // Right bumper is checked first, so it wins if both are pressed.
     if (sensor_data->bumpRight) {
         return 'r';
     } else if (sensor_data->bumpLeft) {
@@ -893,7 +910,7 @@ void calculate_adjusted_angle(double *sensor_angle, int *dist_to_move) {
 
     double sensor_angle_rad = *sensor_angle * (PI / 180.0);
 
-    // Calculate X and Y coordinates of the object. Center of the roomba is at (0,0), and the sensor is at (0, 14)
+    // Calculate X and Y coordinates of the object. Center of the roomba is at (0,0), and the sensor is at (0, 13)
     double object_x = (*dist_to_move) * cos(sensor_angle_rad);
     double object_y = offset_dist + ((*dist_to_move) * sin(sensor_angle_rad));
 
