@@ -5,6 +5,7 @@
 
 // ~~~~~~~~~~~~~~~~ DATA STRUCTURES ~~~~~~~~~~~~~~~~~~~~~~~~
 
+// Robot's current global position and heading, defined in movement.c.
 extern State robotPose;
 
 /*
@@ -89,7 +90,7 @@ void faceShelf(oi_t *sensor_data, Point middle_point);
 
 
 /**
- * Perpendicular test.
+ * Backs up and drives to the tape again. Returns 1 if only both front cliff sensors see WHITE (perpendicular).
  */
 char perpendicular_test(oi_t *sensor_data);
 
@@ -122,8 +123,14 @@ void turnGlobalHeading(oi_t *sensor_data, double target_heading);
  *  There is a distance from robot's to sensor's centers. */
 void calculate_adjusted_angle(double *sensor_angle, int *dist_to_move);
 
+/*
+ * Backs up and steers around an obstacle after a bump.
+ */
 void handleBump(oi_t *sensor_data, char sensorTriggered, double *traveled);
 
+/*
+ * Returns 'r' or 'l' for the pressed bumper, '\0' if none.
+ */
 char checkBump(oi_t *sensor_data);
 
 
